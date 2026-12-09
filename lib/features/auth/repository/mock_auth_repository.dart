@@ -3,22 +3,38 @@ import 'auth_repository.dart';
 
 class _Account {
   final UserModel user;
-  final String password; // MOCK ONLY. A real backend must store a password hash.
+  final String
+  password; // MOCK ONLY. A real backend must store a password hash.
   const _Account(this.user, this.password);
 }
 
 class MockAuthRepository implements AuthRepository {
   final Map<String, _Account> _accounts = {
     'public@wth.com': const _Account(
-      UserModel(id: 'u1', name: 'Aisyah', email: 'public@wth.com', role: UserRole.public),
+      UserModel(
+        id: 'u1',
+        name: 'Aisyah',
+        email: 'public@wth.com',
+        role: UserRole.public,
+      ),
       '123456',
     ),
     'officer@wth.com': const _Account(
-      UserModel(id: 'u2', name: 'Officer Lim', email: 'officer@wth.com', role: UserRole.healthOfficer),
+      UserModel(
+        id: 'u2',
+        name: 'Officer Lim',
+        email: 'officer@wth.com',
+        role: UserRole.healthOfficer,
+      ),
       '123456',
     ),
     'admin@wth.com': const _Account(
-      UserModel(id: 'u3', name: 'System Admin', email: 'admin@wth.com', role: UserRole.admin),
+      UserModel(
+        id: 'u3',
+        name: 'System Admin',
+        email: 'admin@wth.com',
+        role: UserRole.admin,
+      ),
       '123456',
     ),
   };
@@ -53,6 +69,12 @@ class MockAuthRepository implements AuthRepository {
     _accounts[key] = _Account(user, password);
     return user;
   }
+
+  @override
+  Future<UserModel?> restoreSession() async => null;
+
+  @override
+  Future<void> sendPasswordReset(String email) async {}
 
   @override
   Future<void> logout() async {}

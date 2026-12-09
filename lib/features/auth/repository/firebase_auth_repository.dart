@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+
 import '../models/user_model.dart';
 import 'auth_repository.dart';
 
@@ -11,7 +12,9 @@ class FirebaseAuthRepository implements AuthRepository {
   Future<UserModel> login(String email, String password) async {
     try {
       final cred = await _auth.signInWithEmailAndPassword(
-          email: email.trim(), password: password);
+        email: email.trim(),
+        password: password,
+      );
       return await _loadProfile(cred.user!);
     } on FirebaseAuthException catch (e) {
       throw AuthException(_message(e));
@@ -26,7 +29,9 @@ class FirebaseAuthRepository implements AuthRepository {
   }) async {
     try {
       final cred = await _auth.createUserWithEmailAndPassword(
-          email: email.trim(), password: password);
+        email: email.trim(),
+        password: password,
+      );
       final user = cred.user!;
 
       try {
@@ -38,7 +43,9 @@ class FirebaseAuthRepository implements AuthRepository {
         });
       } catch (_) {
         await user.delete(); // don't leave an account without a profile
-        throw const AuthException('Could not create your profile. Please try again.');
+        throw const AuthException(
+          'Could not create your profile. Please try again.',
+        );
       }
 
       return UserModel(
@@ -53,10 +60,38 @@ class FirebaseAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<UserModel?> restoreSession() async {
+    final user = await _auth.authStateChanges().first;
+    if (user == null) return null;
+    return _loadProfile(user, restoring: true);
+  }
+
+  @override
+  Future<void> sendPasswordReset(String email) async {
+    try {
+      await _auth.sendPasswordResetEmail(email: email.trim());
+    } on FirebaseAuthException catch (e) {
+      // Give the same response for existing and unknown addresses.
+      if (e.code == 'user-not-found') return;
+      if (e.code == 'invalid-email') {
+        throw const AuthException('Enter a valid email address');
+      }
+      throw AuthException(_message(e));
+    }
+  }
+
+  @override
   Future<void> logout() => _auth.signOut();
 
-  Future<UserModel> _loadProfile(User user) async {
-    final doc = await _db.collection('users').doc(user.uid).get();
+  Future<UserModel> _loadProfile(User user, {bool restoring = false}) async {
+    final ref = _db.collection('users').doc(user.uid);
+    // Prefer the server's role. Firestore can return the saved profile offline.
+    final doc = await ref.get();
+    if (restoring && doc.metadata.isFromCache && !doc.exists) {
+      throw const AuthException(
+        'Connect to the internet to load your profile.',
+      );
+    }
     final data = doc.data();
     if (data == null) {
       await _auth.signOut();
@@ -67,7 +102,7 @@ class FirebaseAuthRepository implements AuthRepository {
       name: data['name'] as String? ?? '',
       email: data['email'] as String? ?? user.email ?? '',
       role: UserRole.values.firstWhere(
-            (r) => r.name == data['role'],
+        (r) => r.name == data['role'],
         orElse: () => UserRole.public,
       ),
     );

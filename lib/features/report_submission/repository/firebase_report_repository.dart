@@ -1,11 +1,14 @@
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+
 import '../../../core/utils/area_utils.dart';
 import '../models/audit_log.dart';
 import '../models/outbreak_report.dart';
 import 'report_repository.dart';
+
 import 'dart:async';
 
 class FirebaseReportRepository implements ReportRepository {
@@ -38,7 +41,9 @@ class FirebaseReportRepository implements ReportRepository {
     }
   }
 
-  OutbreakReport _reportFromDoc(QueryDocumentSnapshot<Map<String, dynamic>> doc) {
+  OutbreakReport _reportFromDoc(
+    QueryDocumentSnapshot<Map<String, dynamic>> doc,
+  ) {
     final d = doc.data();
     final photo = d['photoBase64'] as String?;
     return OutbreakReport(
@@ -52,12 +57,27 @@ class FirebaseReportRepository implements ReportRepository {
       locationName: d['locationName'] as String?,
       isAnonymous: d['isAnonymous'] as bool? ?? false,
       status: ReportStatus.values.firstWhere(
-            (s) => s.name == d['status'],
+        (s) => s.name == d['status'],
         orElse: () => ReportStatus.pending,
       ),
       createdAt: (d['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
     );
   }
+
+  @override
+  Stream<OwnReportSnapshot> watchOwnReports(String userId) => _db
+      .collection('reports')
+      .where('userId', isEqualTo: userId)
+      .snapshots(includeMetadataChanges: true)
+      .map(
+        (snapshot) => (
+          reports: snapshot.docs
+              .where((doc) => !doc.metadata.hasPendingWrites)
+              .map(_reportFromDoc)
+              .toList(),
+          fromServer: !snapshot.metadata.isFromCache,
+        ),
+      );
 
   @override
   Future<List<OutbreakReport>> fetchReports() async {
@@ -105,7 +125,8 @@ class FirebaseReportRepository implements ReportRepository {
           latitude: (d['areaLat'] as num).toDouble(),
           longitude: (d['areaLng'] as num).toDouble(),
           status: ReportStatus.approved,
-          createdAt: (d['approvedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+          createdAt:
+              (d['approvedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
         );
       }).toList();
     } on FirebaseException catch (e) {
@@ -121,7 +142,10 @@ class FirebaseReportRepository implements ReportRepository {
       if (role != 'healthOfficer' && role != 'admin') return [];
 
       // Oldest first, because the audit screen reverses the list itself.
-      final snap = await _db.collection('audit_logs').orderBy('timestamp').get();
+      final snap = await _db
+          .collection('audit_logs')
+          .orderBy('timestamp')
+          .get();
       return snap.docs.map((doc) {
         final d = doc.data();
         return AuditLog(
@@ -152,12 +176,18 @@ class FirebaseReportRepository implements ReportRepository {
     required bool isAnonymous,
   }) async {
     if (photoBytes != null && photoBytes.length > _maxPhotoBytes) {
-      throw const ReportException('The photo is too large. Please choose a smaller one.');
+      throw const ReportException(
+        'The photo is too large. Please choose a smaller one.',
+      );
     }
 
     try {
-      final reportRef = _db.collection('reports').doc(reportId ?? newReportId());
-      final logRef = _db.collection('audit_logs').doc('submitted-${reportRef.id}');
+      final reportRef = _db
+          .collection('reports')
+          .doc(reportId ?? newReportId());
+      final logRef = _db
+          .collection('audit_logs')
+          .doc('submitted-${reportRef.id}');
 
       final result = OutbreakReport(
         id: reportRef.id,
@@ -174,7 +204,12 @@ class FirebaseReportRepository implements ReportRepository {
 
       // Retry safety: an earlier attempt may have reached the server already.
       if (reportId != null) {
-        final existing = await reportRef.get().timeout(_sendTimeout);
+        final existing = await reportRef
+            .get(const GetOptions(source: Source.server))
+            .timeout(_sendTimeout);
+        if (existing.metadata.hasPendingWrites) {
+          throw const ReportOfflineException();
+        }
         if (existing.exists) return result;
       }
 
@@ -216,47 +251,48 @@ class FirebaseReportRepository implements ReportRepository {
   }) async {
     try {
       final reportRef = _db.collection('reports').doc(reportId);
-      final snap = await reportRef.get();
-      final data = snap.data();
-      if (data == null) throw const ReportException('Report not found');
-      if (data['status'] != 'pending') {
-        throw const ReportException('This report has already been reviewed');
-      }
+      final logRef = _db.collection('audit_logs').doc();
+      final status = approve ? 'approved' : 'rejected';
 
-      final batch = _db.batch();
+      await _db.runTransaction<void>((transaction) async {
+        final snapshot = await transaction.get(reportRef);
+        final data = snapshot.data();
+        if (data == null) throw const ReportException('Report not found');
+        if (data['status'] != 'pending') {
+          throw const ReportException('This report has already been reviewed');
+        }
 
-      batch.update(reportRef, {
-        'status': approve ? 'approved' : 'rejected',
-        'reviewedBy': officerId,
-        'reviewedAt': FieldValue.serverTimestamp(),
-      });
-
-      batch.set(_db.collection('audit_logs').doc(), {
-        'reportId': reportId,
-        'action': approve ? 'approved' : 'rejected',
-        'performedBy': officerId,
-        if (reason != null) 'reason': reason,
-        'timestamp': FieldValue.serverTimestamp(),
-      });
-
-      if (approve) {
-        // The public copy keeps only the centre of the ~1 km area.
-        final lat = (data['latitude'] as num).toDouble();
-        final lng = (data['longitude'] as num).toDouble();
-        final c = areaCenter(lat, lng);
-        batch.set(_db.collection('public_cases').doc(reportId), {
-          'disease': data['disease'],
-          'areaKey': areaKey(lat, lng),
-          'areaLat': c.latitude,
-          'areaLng': c.longitude,
-          'approvedAt': FieldValue.serverTimestamp(),
+        transaction.update(reportRef, {
+          'status': status,
+          'reviewedBy': officerId,
+          'reviewedAt': FieldValue.serverTimestamp(),
         });
-      }
 
-      await batch.commit().timeout(_sendTimeout);
+        transaction.set(logRef, {
+          'reportId': reportId,
+          'action': status,
+          'performedBy': officerId,
+          'reason': ?reason,
+          'timestamp': FieldValue.serverTimestamp(),
+        });
+
+        if (approve) {
+          final lat = (data['latitude'] as num).toDouble();
+          final lng = (data['longitude'] as num).toDouble();
+          final center = areaCenter(lat, lng);
+          transaction.set(_db.collection('public_cases').doc(reportId), {
+            'disease': data['disease'],
+            'areaKey': areaKey(lat, lng),
+            'areaLat': center.latitude,
+            'areaLng': center.longitude,
+            'approvedAt': FieldValue.serverTimestamp(),
+          });
+        }
+      }, timeout: _sendTimeout);
     } on TimeoutException {
       throw const ReportException(
-          'No connection. The decision may still be sent once you are online. Refresh to check.');
+        'Could not confirm the decision. Refresh and try again.',
+      );
     } on FirebaseException catch (e) {
       throw _friendly(e);
     }

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../constants/app_strings.dart';
+
 class CustomTextField extends StatelessWidget {
   final String label;
   final TextEditingController controller;
@@ -24,13 +26,15 @@ class CustomTextField extends StatelessWidget {
       controller: controller,
       obscureText: obscureText,
       keyboardType: keyboardType,
-      validator: validator,
+      validator: validator == null
+          ? null
+          : (value) {
+              final error = validator!(value);
+              return error == null ? null : tr(context, error);
+            },
       decoration: InputDecoration(
-        labelText: label,
+        labelText: tr(context, label),
         prefixIcon: prefixIcon != null ? Icon(prefixIcon) : null,
-        border: const OutlineInputBorder(),
-        filled: true,
-        fillColor: Colors.white,
       ),
     );
   }
