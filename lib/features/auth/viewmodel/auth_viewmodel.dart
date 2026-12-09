@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+
 import '../models/user_model.dart';
 import '../repository/auth_repository.dart';
 
@@ -43,8 +44,11 @@ class AuthViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      _currentUser =
-      await _repo.register(name: name, email: email, password: password);
+      _currentUser = await _repo.register(
+        name: name,
+        email: email,
+        password: password,
+      );
     } on AuthException catch (e) {
       _errorMessage = e.message;
     } catch (_) {
@@ -55,6 +59,20 @@ class AuthViewModel extends ChangeNotifier {
     notifyListeners();
     return _currentUser != null;
   }
+
+  Future<UserModel?> restoreSession() async {
+    try {
+      _currentUser = await _repo.restoreSession();
+    } on AuthException catch (e) {
+      _errorMessage = e.message;
+    } catch (_) {
+      _errorMessage = 'Could not restore your session. Please sign in.';
+    }
+    return _currentUser;
+  }
+
+  Future<void> sendPasswordReset(String email) =>
+      _repo.sendPasswordReset(email);
 
   void clearError() {
     _errorMessage = null;

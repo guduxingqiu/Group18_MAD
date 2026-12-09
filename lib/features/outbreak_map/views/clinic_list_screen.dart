@@ -1,6 +1,9 @@
+import '../../../core/constants/app_strings.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../models/health_facility.dart';
 import '../viewmodel/clinic_viewmodel.dart';
@@ -10,7 +13,11 @@ class ClinicListScreen extends StatelessWidget {
   final double latitude;
   final double longitude;
 
-  const ClinicListScreen({super.key, required this.latitude, required this.longitude});
+  const ClinicListScreen({
+    super.key,
+    required this.latitude,
+    required this.longitude,
+  });
 
   String _formatDistance(double meters) => meters < 1000
       ? '${meters.round()} m'
@@ -18,7 +25,8 @@ class ClinicListScreen extends StatelessWidget {
 
   Future<void> _openDirections(HealthFacility f) async {
     final uri = Uri.parse(
-        'https://www.google.com/maps/dir/?api=1&destination=${f.latitude},${f.longitude}');
+      'https://www.google.com/maps/dir/?api=1&destination=${f.latitude},${f.longitude}',
+    );
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
@@ -30,9 +38,10 @@ class ClinicListScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
       create: (ctx) =>
-      ClinicViewModel(ctx.read<ClinicRepository>())..load(latitude, longitude),
+          ClinicViewModel(ctx.read<ClinicRepository>())
+            ..load(latitude, longitude),
       child: Scaffold(
-        appBar: AppBar(title: const Text('Nearby Clinics & Hospitals')),
+        appBar: AppBar(title: const Tr('Nearby Clinics & Hospitals')),
         body: Consumer<ClinicViewModel>(
           builder: (context, vm, _) {
             if (vm.isLoading) {
@@ -49,7 +58,7 @@ class ClinicListScreen extends StatelessWidget {
                       const SizedBox(height: 12),
                       FilledButton(
                         onPressed: () => vm.load(latitude, longitude),
-                        child: const Text('Try again'),
+                        child: const Tr('Try again'),
                       ),
                     ],
                   ),
@@ -57,7 +66,7 @@ class ClinicListScreen extends StatelessWidget {
               );
             }
             if (vm.facilities.isEmpty) {
-              return const Center(child: Text('No clinics found nearby'));
+              return const Center(child: Tr('No clinics found nearby'));
             }
 
             return Column(
@@ -72,13 +81,13 @@ class ClinicListScreen extends StatelessWidget {
                         const Expanded(
                           child: Text(
                             'Live clinic data is unavailable. These are DEMO places, '
-                                'not real facilities.',
+                            'not real facilities.',
                             style: TextStyle(fontSize: 12),
                           ),
                         ),
                         TextButton(
                           onPressed: () => vm.load(latitude, longitude),
-                          child: const Text('Retry'),
+                          child: const Tr('Retry'),
                         ),
                       ],
                     ),
@@ -89,7 +98,7 @@ class ClinicListScreen extends StatelessWidget {
                   padding: const EdgeInsets.all(12),
                   child: const Text(
                     'This list is for convenience only and is not medical advice. '
-                        'In an emergency, call 999.',
+                    'In an emergency, call 999.',
                     style: TextStyle(fontSize: 12),
                   ),
                 ),
@@ -101,12 +110,15 @@ class ClinicListScreen extends StatelessWidget {
                       final f = vm.facilities[i];
                       return ListTile(
                         leading: Icon(
-                          f.type == 'hospital' ? Icons.local_hospital : Icons.medical_services,
+                          f.type == 'hospital'
+                              ? Icons.local_hospital
+                              : Icons.medical_services,
                           color: AppColors.primary,
                         ),
                         title: Text(f.name),
                         subtitle: Text(
-                            '${f.type == 'hospital' ? 'Hospital' : 'Clinic'}  •  ${_formatDistance(f.distanceMeters)}'),
+                          '${f.type == 'hospital' ? 'Hospital' : 'Clinic'}  •  ${_formatDistance(f.distanceMeters)}',
+                        ),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [

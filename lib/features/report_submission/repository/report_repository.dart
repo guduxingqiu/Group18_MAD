@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+
 import '../models/audit_log.dart';
 import '../models/outbreak_report.dart';
 
@@ -12,7 +13,10 @@ class ReportOfflineException extends ReportException {
   const ReportOfflineException() : super('No internet connection');
 }
 
+typedef OwnReportSnapshot = ({List<OutbreakReport> reports, bool fromServer});
+
 abstract class ReportRepository {
+  Stream<OwnReportSnapshot> watchOwnReports(String userId);
   Future<List<OutbreakReport>> fetchReports();
   Future<List<AuditLog>> fetchAuditLogs();
 

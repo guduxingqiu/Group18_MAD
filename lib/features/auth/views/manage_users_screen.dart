@@ -1,5 +1,8 @@
+import '../../../core/constants/app_strings.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../models/user_model.dart';
 import '../repository/user_admin_repository.dart';
@@ -16,34 +19,54 @@ class ManageUsersScreen extends StatelessWidget {
   };
 
   Future<void> _change(
-      BuildContext context, AdminViewModel vm, UserModel target, UserRole newRole) async {
+    BuildContext context,
+    AdminViewModel vm,
+    UserModel target,
+    UserRole newRole,
+  ) async {
     final adminId = context.read<AuthViewModel>().currentUser?.id;
     if (adminId == null) return;
 
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Change role?'),
-        content: Text('${target.name} (${target.email})\n'
-            '${_label(target.role)}  →  ${_label(newRole)}\n\n'
-            'This is recorded in the audit trail. The user must log in again '
-            'for the new role to take effect.'),
+        title: const Tr('Change role?'),
+        content: Text(
+          '${target.name} (${target.email})\n'
+          '${_label(target.role)}  →  ${_label(newRole)}\n\n'
+          'This is recorded in the audit trail. The user must log in again '
+          'for the new role to take effect.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Tr('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Tr('Confirm'),
+          ),
         ],
       ),
     );
     if (ok != true || !context.mounted) return;
 
     final messenger = ScaffoldMessenger.of(context);
-    final success = await vm.setRole(adminId: adminId, target: target, newRole: newRole);
+    final success = await vm.setRole(
+      adminId: adminId,
+      target: target,
+      newRole: newRole,
+    );
     messenger.clearSnackBars();
-    messenger.showSnackBar(SnackBar(
-      content: Text(success
-          ? '${target.name} is now ${_label(newRole)}'
-          : (vm.errorMessage ?? 'Could not change the role')),
-    ));
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          success
+              ? '${target.name} is now ${_label(newRole)}'
+              : (vm.errorMessage ?? 'Could not change the role'),
+        ),
+      ),
+    );
   }
 
   @override
@@ -53,10 +76,11 @@ class ManageUsersScreen extends StatelessWidget {
     return ChangeNotifierProvider(
       create: (ctx) => AdminViewModel(ctx.read<UserAdminRepository>())..load(),
       child: Scaffold(
-        appBar: AppBar(title: const Text('Manage Users')),
+        appBar: AppBar(title: const Tr('Manage Users')),
         body: Consumer<AdminViewModel>(
           builder: (context, vm, _) {
-            if (vm.isLoading) return const Center(child: CircularProgressIndicator());
+            if (vm.isLoading)
+              return const Center(child: CircularProgressIndicator());
             if (vm.errorMessage != null && vm.users.isEmpty) {
               return Center(
                 child: Column(
@@ -64,7 +88,10 @@ class ManageUsersScreen extends StatelessWidget {
                   children: [
                     Text(vm.errorMessage!),
                     const SizedBox(height: 12),
-                    FilledButton(onPressed: vm.load, child: const Text('Try again')),
+                    FilledButton(
+                      onPressed: vm.load,
+                      child: const Tr('Try again'),
+                    ),
                   ],
                 ),
               );
@@ -75,9 +102,9 @@ class ManageUsersScreen extends StatelessWidget {
                   padding: const EdgeInsets.all(12),
                   child: TextField(
                     onChanged: vm.setQuery,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       prefixIcon: Icon(Icons.search),
-                      hintText: 'Search by name or email',
+                      hintText: tr(context, 'Search by name or email'),
                       border: OutlineInputBorder(),
                     ),
                   ),
@@ -90,28 +117,32 @@ class ManageUsersScreen extends StatelessWidget {
                       final u = vm.users[i];
                       final isMe = u.id == myId;
                       return ListTile(
-                        leading: Icon(
-                          switch (u.role) {
-                            UserRole.admin => Icons.admin_panel_settings,
-                            UserRole.healthOfficer => Icons.medical_services,
-                            UserRole.public => Icons.person,
-                          },
-                          color: AppColors.primary,
-                        ),
+                        leading: Icon(switch (u.role) {
+                          UserRole.admin => Icons.admin_panel_settings,
+                          UserRole.healthOfficer => Icons.medical_services,
+                          UserRole.public => Icons.person,
+                        }, color: AppColors.primary),
                         title: Text(isMe ? '${u.name} (you)' : u.name),
                         subtitle: Text('${u.email}\n${_label(u.role)}'),
                         isThreeLine: true,
                         trailing: isMe
                             ? null
                             : PopupMenuButton<UserRole>(
-                          tooltip: 'Change role',
-                          onSelected: (r) => _change(context, vm, u, r),
-                          itemBuilder: (_) => [
-                            for (final r in UserRole.values)
-                              if (r != u.role)
-                                PopupMenuItem(value: r, child: Text('Make ${_label(r)}')),
-                          ],
-                        ),
+                                tooltip: tr(context, 'Change role'),
+                                onSelected: (r) => _change(context, vm, u, r),
+                                itemBuilder: (_) => [
+                                  for (final r in UserRole.values)
+                                    if (r != u.role)
+                                      PopupMenuItem(
+                                        value: r,
+                                        child: Text(
+                                          tr(context, 'Make {role}', {
+                                            'role': tr(context, _label(r)),
+                                          }),
+                                        ),
+                                      ),
+                                ],
+                              ),
                       );
                     },
                   ),

@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+
 import '../models/audit_log.dart';
 import '../models/outbreak_report.dart';
 import 'report_repository.dart';
@@ -6,6 +7,10 @@ import 'report_repository.dart';
 class MockReportRepository implements ReportRepository {
   final List<OutbreakReport> _reports = [];
   final List<AuditLog> _logs = [];
+
+  @override
+  Stream<OwnReportSnapshot> watchOwnReports(String userId) =>
+      const Stream.empty();
 
   @override
   Future<List<OutbreakReport>> fetchReports() async => List.of(_reports);
@@ -31,6 +36,9 @@ class MockReportRepository implements ReportRepository {
   }) async {
     await Future.delayed(const Duration(seconds: 1)); // pretend network delay
 
+    final index = _reports.indexWhere((report) => report.id == reportId);
+    if (index != -1) return _reports[index];
+
     final now = DateTime.now();
     final report = OutbreakReport(
       id: reportId ?? newReportId(),
@@ -47,13 +55,15 @@ class MockReportRepository implements ReportRepository {
     );
     _reports.add(report);
 
-    _logs.add(AuditLog(
-      id: 'a${_logs.length + 1}',
-      reportId: report.id,
-      action: 'submitted',
-      performedBy: userId,
-      timestamp: now,
-    ));
+    _logs.add(
+      AuditLog(
+        id: 'a${_logs.length + 1}',
+        reportId: report.id,
+        action: 'submitted',
+        performedBy: userId,
+        timestamp: now,
+      ),
+    );
     return report;
   }
 
@@ -71,14 +81,16 @@ class MockReportRepository implements ReportRepository {
       status: approve ? ReportStatus.approved : ReportStatus.rejected,
     );
 
-    _logs.add(AuditLog(
-      id: 'a${_logs.length + 1}',
-      reportId: reportId,
-      action: approve ? 'approved' : 'rejected',
-      performedBy: officerId,
-      reason: reason,
-      timestamp: DateTime.now(),
-    ));
+    _logs.add(
+      AuditLog(
+        id: 'a${_logs.length + 1}',
+        reportId: reportId,
+        action: approve ? 'approved' : 'rejected',
+        performedBy: officerId,
+        reason: reason,
+        timestamp: DateTime.now(),
+      ),
+    );
   }
 
   @override

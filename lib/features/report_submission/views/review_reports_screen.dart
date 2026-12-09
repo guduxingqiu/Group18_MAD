@@ -1,5 +1,8 @@
+import '../../../core/constants/app_strings.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../auth/viewmodel/auth_viewmodel.dart';
 import '../models/outbreak_report.dart';
@@ -8,29 +11,39 @@ import '../viewmodel/report_viewmodel.dart';
 class ReviewReportsScreen extends StatelessWidget {
   const ReviewReportsScreen({super.key});
 
-  Future<void> _review(BuildContext context, OutbreakReport report, bool approve) async {
+  Future<void> _review(
+    BuildContext context,
+    OutbreakReport report,
+    bool approve,
+  ) async {
     final reasonController = TextEditingController();
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(approve ? 'Approve report?' : 'Reject report?'),
+        title: Tr(approve ? 'Approve report?' : 'Reject report?'),
         content: TextField(
           controller: reasonController,
           maxLines: 2,
           decoration: InputDecoration(
-            labelText: approve ? 'Reason (optional)' : 'Reason (required)',
+            labelText: tr(
+              ctx,
+              approve ? 'Reason (optional)' : 'Reason (required)',
+            ),
             border: const OutlineInputBorder(),
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Tr('Cancel'),
+          ),
           FilledButton(
             onPressed: () {
               if (!approve && reasonController.text.trim().isEmpty) return;
               Navigator.pop(ctx, true);
             },
-            child: Text(approve ? 'Approve' : 'Reject'),
+            child: Tr(approve ? 'Approve' : 'Reject'),
           ),
         ],
       ),
@@ -38,12 +51,15 @@ class ReviewReportsScreen extends StatelessWidget {
 
     if (confirmed != true || !context.mounted) return;
 
-    final officerId = context.read<AuthViewModel>().currentUser?.id ?? 'unknown';
+    final officerId =
+        context.read<AuthViewModel>().currentUser?.id ?? 'unknown';
     await context.read<ReportViewModel>().reviewReport(
       reportId: report.id,
       officerId: officerId,
       approve: approve,
-      reason: reasonController.text.trim().isEmpty ? null : reasonController.text.trim(),
+      reason: reasonController.text.trim().isEmpty
+          ? null
+          : reasonController.text.trim(),
     );
   }
 
@@ -52,72 +68,95 @@ class ReviewReportsScreen extends StatelessWidget {
     final pending = context.watch<ReportViewModel>().pendingReports;
 
     return Scaffold(
-      appBar: AppBar(title: Text('Pending Reports (${pending.length})')),
+      appBar: AppBar(
+        title: Text('${tr(context, 'Pending Reports')} (${pending.length})'),
+      ),
       body: pending.isEmpty
-          ? const Center(child: Text('No reports waiting for review'))
+          ? const Center(child: Tr('No reports waiting for review'))
           : ListView.builder(
-        padding: const EdgeInsets.all(12),
-        itemCount: pending.length,
-        itemBuilder: (context, i) {
-          final r = pending[i];
-          return Card(
-            child: Padding(
               padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(r.disease,
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 4),
-                  Text(r.symptoms),
-                  const SizedBox(height: 8),
-                  if (r.photoBytes != null) ...[
-                    const SizedBox(height: 8),
-                    GestureDetector(
-                      onTap: () => showDialog(
-                        context: context,
-                        builder: (_) => Dialog(
-                          child: InteractiveViewer(
-                            child: Image.memory(r.photoBytes!),
+              itemCount: pending.length,
+              itemBuilder: (context, i) {
+                final r = pending[i];
+                return Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Tr(
+                          r.disease,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: Image.memory(r.photoBytes!,
-                            height: 160, width: double.infinity, fit: BoxFit.cover),
-                      ),
+                        const SizedBox(height: 4),
+                        Text(r.symptoms),
+                        const SizedBox(height: 8),
+                        if (r.photoBytes != null) ...[
+                          const SizedBox(height: 8),
+                          GestureDetector(
+                            onTap: () => showDialog(
+                              context: context,
+                              builder: (_) => Dialog(
+                                child: InteractiveViewer(
+                                  child: Image.memory(r.photoBytes!),
+                                ),
+                              ),
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.memory(
+                                r.photoBytes!,
+                                height: 160,
+                                width: double.infinity,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          ),
+                          const Tr(
+                            'Tap the photo to enlarge',
+                            style: TextStyle(fontSize: 12, color: Colors.grey),
+                          ),
+                        ],
+                        Text(
+                          r.locationName ??
+                              '${r.latitude.toStringAsFixed(4)}, ${r.longitude.toStringAsFixed(4)}',
+                        ),
+                        Text(
+                          'Reported by: ${r.userId}'
+                          '${r.isAnonymous ? ' (anonymous on public feed)' : ''}',
+                        ),
+                        Text(
+                          tr(context, 'Time: {time}', {
+                            'time': r.createdAt.toLocal(),
+                          }),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            TextButton(
+                              onPressed: () => _review(context, r, false),
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppColors.danger,
+                              ),
+                              child: const Tr('Reject'),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton(
+                              onPressed: () => _review(context, r, true),
+                              child: const Tr('Approve'),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                    const Text('Tap the photo to enlarge',
-                        style: TextStyle(fontSize: 12, color: Colors.grey)),
-                  ],
-                  Text(r.locationName ??
-                      '${r.latitude.toStringAsFixed(4)}, ${r.longitude.toStringAsFixed(4)}'),
-                  Text('Reported by: ${r.userId}'
-                      '${r.isAnonymous ? ' (anonymous on public feed)' : ''}'),
-                  Text('Time: ${r.createdAt}'),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      TextButton(
-                        onPressed: () => _review(context, r, false),
-                        style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-                        child: const Text('Reject'),
-                      ),
-                      const SizedBox(width: 8),
-                      FilledButton(
-                        onPressed: () => _review(context, r, true),
-                        child: const Text('Approve'),
-                      ),
-                    ],
                   ),
-                ],
-              ),
+                );
+              },
             ),
-          );
-        },
-      ),
     );
   }
 }

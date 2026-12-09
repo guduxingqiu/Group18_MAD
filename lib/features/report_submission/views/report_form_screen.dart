@@ -1,6 +1,10 @@
+import '../../../core/constants/app_theme.dart' show iosRoute;
+import '../../../core/constants/app_strings.dart';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/custom_button.dart';
 import '../../auth/viewmodel/auth_viewmodel.dart';
@@ -43,16 +47,16 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
     if (ok && lat != null && lng != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(queued
-            ? 'No internet. Your report is saved on this phone and will be sent automatically.'
-            : 'Report submitted. Waiting for health officer review.'),
+          content: Text(
+            queued
+                ? 'Your report is saved on this device. The app will retry while it is open.'
+                : 'Report submitted. Waiting for health officer review.',
+          ),
         ),
       );
 
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => ClinicListScreen(latitude: lat, longitude: lng),
-        ),
+        iosRoute(ClinicListScreen(latitude: lat, longitude: lng)),
       );
     }
   }
@@ -62,7 +66,7 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
     final vm = context.watch<ReportViewModel>();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Report Symptoms')),
+      appBar: AppBar(title: const Tr('Report Symptoms')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Center(
@@ -82,21 +86,23 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
                     ),
                     child: const Text(
                       'This app does not give medical advice or diagnoses. '
-                          'Reports are reviewed by health officers. '
-                          'In an emergency, call 999.',
+                      'Reports are reviewed by health officers. '
+                      'In an emergency, call 999.',
                       style: TextStyle(fontSize: 12),
                     ),
                   ),
                   DropdownButtonFormField<String>(
                     initialValue: vm.selectedDisease,
-                    decoration: const InputDecoration(
-                      labelText: 'Suspected disease',
+                    decoration: InputDecoration(
+                      labelText: tr(context, 'Suspected disease'),
                       border: OutlineInputBorder(),
                       filled: true,
-                      fillColor: Colors.white,
+                      fillColor: Theme.of(context)
+                          .colorScheme
+                          .surfaceContainerLow,
                     ),
                     items: inScopeDiseases
-                        .map((d) => DropdownMenuItem(value: d, child: Text(d)))
+                        .map((d) => DropdownMenuItem(value: d, child: Tr(d)))
                         .toList(),
                     onChanged: vm.setDisease,
                     validator: (v) => v == null ? 'Choose a disease' : null,
@@ -105,12 +111,14 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
                   TextFormField(
                     controller: _symptomsController,
                     maxLines: 4,
-                    decoration: const InputDecoration(
-                      labelText: 'Describe your symptoms',
+                    decoration: InputDecoration(
+                      labelText: tr(context, 'Describe your symptoms'),
                       alignLabelWithHint: true,
                       border: OutlineInputBorder(),
                       filled: true,
-                      fillColor: Colors.white,
+                      fillColor: Theme.of(context)
+                          .colorScheme
+                          .surfaceContainerLow,
                     ),
                     validator: (v) => (v == null || v.trim().length < 10)
                         ? 'Please write at least 10 characters'
@@ -122,12 +130,16 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
                   if (vm.photoBytes != null) ...[
                     ClipRRect(
                       borderRadius: BorderRadius.circular(8),
-                      child: Image.memory(vm.photoBytes!, height: 180, fit: BoxFit.cover),
+                      child: Image.memory(
+                        vm.photoBytes!,
+                        height: 180,
+                        fit: BoxFit.cover,
+                      ),
                     ),
                     TextButton.icon(
                       onPressed: vm.removePhoto,
                       icon: const Icon(Icons.delete_outline),
-                      label: const Text('Remove photo'),
+                      label: const Tr('Remove photo'),
                     ),
                   ] else
                     Row(
@@ -136,7 +148,7 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
                           child: OutlinedButton.icon(
                             onPressed: () => vm.pickPhoto(ImageSource.camera),
                             icon: const Icon(Icons.photo_camera),
-                            label: const Text('Camera'),
+                            label: const Tr('Camera'),
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -144,7 +156,7 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
                           child: OutlinedButton.icon(
                             onPressed: () => vm.pickPhoto(ImageSource.gallery),
                             icon: const Icon(Icons.photo_library),
-                            label: const Text('Gallery'),
+                            label: const Tr('Gallery'),
                           ),
                         ),
                       ],
@@ -156,15 +168,16 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
                     onPressed: vm.isLocating ? null : vm.fetchLocation,
                     icon: vm.isLocating
                         ? const SizedBox(
-                        height: 16,
-                        width: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2))
+                            height: 16,
+                            width: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
                         : const Icon(Icons.my_location),
                     label: Text(
                       vm.latitude == null
                           ? 'Get my location'
                           : (vm.locationName ??
-                          '${vm.latitude!.toStringAsFixed(4)}, ${vm.longitude!.toStringAsFixed(4)}'),
+                                '${vm.latitude!.toStringAsFixed(4)}, ${vm.longitude!.toStringAsFixed(4)}'),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -174,15 +187,20 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
                   // Anonymous switch
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Report anonymously'),
-                    subtitle: const Text('Your name is hidden on the public feed'),
+                    title: const Tr('Report anonymously'),
+                    subtitle: const Tr(
+                      'Your name is hidden on the public feed',
+                    ),
                     value: vm.isAnonymous,
                     onChanged: vm.setAnonymous,
                   ),
 
                   if (vm.errorMessage != null) ...[
                     const SizedBox(height: 8),
-                    Text(vm.errorMessage!, style: const TextStyle(color: AppColors.danger)),
+                    Text(
+                      vm.errorMessage!,
+                      style: const TextStyle(color: AppColors.danger),
+                    ),
                   ],
                   const SizedBox(height: 16),
                   CustomButton(

@@ -1,18 +1,21 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
+
+import '../../../core/database/local_db.dart';
+import '../../../core/database/pending_report_queue.dart';
+import '../../notifications/viewmodel/local_notification_service.dart';
 import '../models/audit_log.dart';
 import '../models/outbreak_report.dart';
 import '../repository/report_repository.dart';
-import '../../../core/database/pending_report_queue.dart';
 
 class ReportViewModel extends ChangeNotifier {
   final ReportRepository _repo;
 
-  ReportViewModel(this._repo) {
-    loadAll();
-  }
+  ReportViewModel(this._repo);
 
   final ImagePicker _picker = ImagePicker();
 
@@ -31,7 +34,32 @@ class ReportViewModel extends ChangeNotifier {
   // Form state
   final PendingReportQueue _queue = PendingReportQueue();
   String? _userId;
-  int pendingCount = 0;
+  int _session = 0;
+  final LocalDb _localDb = const LocalDb();
+  List<PendingReport> _unsent = [];
+  List<OutbreakReport>? _ownReports;
+  bool _hasLoadedReports = false;
+  StreamSubscription<void>? _reportSubscription;
+  Timer? _retryTimer;
+  bool _foreground = false;
+
+  int get pendingCount => _unsent.length;
+  List<PendingReport> get unsentReports => List.unmodifiable(_unsent);
+  bool get hasLoadedHistory => _ownReports != null || _hasLoadedReports;
+  String? historyError;
+  String? syncError;
+
+  List<OutbreakReport> get ownReports {
+    final unsentIds = _unsent.map((report) => report.id).toSet();
+    return (_ownReports ?? _reports)
+        .where(
+          (report) =>
+              report.userId == _userId && !unsentIds.contains(report.id),
+        )
+        .toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+
   bool isSyncing = false;
   bool lastSubmitQueued = false;
   String? selectedDisease;
@@ -50,32 +78,143 @@ class ReportViewModel extends ChangeNotifier {
   List<AuditLog> get auditLogs => List.unmodifiable(_auditLogs);
   List<OutbreakReport> get pendingReports =>
       _reports.where((r) => r.status == ReportStatus.pending).toList();
-  List<OutbreakReport> get approvedReports => _approved;
+  List<OutbreakReport> get approvedReports => List.unmodifiable(_approved);
 
-  /// Call after login or register.
+  /// Call after signing in or restoring the saved session.
   Future<void> onLogin(String userId) async {
+    if (_userId == userId) return;
+    if (_userId != null) clear();
+    final session = ++_session;
     _userId = userId;
-    await _refreshPendingCount();
-    await syncPending();
+
+    await _refreshPendingQueue();
+    if (_session != session) return;
+    _reportSubscription = _repo
+        .watchOwnReports(userId)
+        .asyncMap((snapshot) => _onOwnReports(userId, session, snapshot))
+        .listen(
+          null,
+          onError: (Object error, StackTrace stackTrace) {
+            if (_session != session) return;
+            _ownReports = null;
+            historyError =
+                'Live report updates are unavailable. Pull down to refresh.';
+            notifyListeners();
+          },
+        );
+
     await loadAll();
+    if (_session == session) await syncPending();
   }
 
-  Future<void> _refreshPendingCount() async {
-    pendingCount = _userId == null ? 0 : (await _queue.forUser(_userId!)).length;
+  Future<void> _onOwnReports(
+    String userId,
+    int session,
+    OwnReportSnapshot snapshot,
+  ) async {
+    if (_session != session) return;
+    _ownReports = snapshot.reports;
+    historyError = null;
+    notifyListeners();
+
+    if (!snapshot.fromServer) return;
+    if (_foreground && pendingCount > 0) unawaited(syncPending());
+    if (!LocalNotificationService.supportsDeviceAlerts) return;
+
+    final decisions = snapshot.reports
+        .where(
+          (report) =>
+              report.userId == userId && report.status != ReportStatus.pending,
+        )
+        .toList();
+    if (decisions.isEmpty) return;
+
+    try {
+      final delivered = await _localDb.deliveredReviews(userId);
+      final updates = decisions
+          .where(
+            (report) =>
+                !delivered.contains('${report.id}:${report.status.name}'),
+          )
+          .toList();
+      if (updates.isEmpty || _session != session) return;
+      if (!await _localDb.reviewAlertsEnabled(userId)) return;
+      await LocalNotificationService.init();
+      if (!await _localDb.reviewAlertsEnabled(userId) || _session != session) {
+        return;
+      }
+
+      final approved = updates
+          .where((r) => r.status == ReportStatus.approved)
+          .length;
+      final rejected = updates.length - approved;
+      final summary = [
+        if (approved > 0) '$approved approved',
+        if (rejected > 0) '$rejected rejected',
+      ].join(', ');
+      await LocalNotificationService.showReportDecision(
+        '$summary. Open My reports to see your results.',
+      );
+      delivered.addAll(
+        updates.map((report) => '${report.id}:${report.status.name}'),
+      );
+      await _localDb.saveDeliveredReviews(userId, delivered);
+    } catch (error) {
+      // A device notification failure must not interrupt live report history.
+      debugPrint(
+        'Could not display a report review notification (${error.runtimeType}).',
+      );
+    }
+  }
+
+  void setForeground(bool foreground) {
+    _foreground = foreground;
+    _updateRetryTimer();
+    if (foreground && pendingCount > 0) unawaited(syncPending());
+  }
+
+  void _updateRetryTimer() {
+    if (!_foreground || pendingCount == 0) {
+      _retryTimer?.cancel();
+      _retryTimer = null;
+      return;
+    }
+    _retryTimer ??= Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => unawaited(syncPending()),
+    );
+  }
+
+  Future<void> _refreshPendingQueue() async {
+    final uid = _userId;
+    if (uid == null) return;
+    final session = _session;
+    try {
+      final items = await _queue.forUser(uid);
+      if (_session != session) return;
+      _unsent = items;
+      _updateRetryTimer();
+    } catch (_) {
+      if (_session != session) return;
+      syncError = 'Could not read reports saved on this device.';
+    }
     notifyListeners();
   }
 
-  /// Sends reports that were saved while offline.
+  /// Sends pending reports with their original IDs and removes only confirmed writes.
   Future<void> syncPending() async {
     final uid = _userId;
-    if (uid == null || isSyncing) return;
+    if (uid == null || isSyncing || pendingCount == 0) return;
 
+    final session = _session;
     isSyncing = true;
+    syncError = null;
     notifyListeners();
 
     var sent = 0;
     try {
       for (final item in await _queue.forUser(uid)) {
+        if (_session != session) break;
         try {
           await _repo.submitReport(
             reportId: item.id,
@@ -91,24 +230,26 @@ class ReportViewModel extends ChangeNotifier {
           await _queue.remove(item.id);
           sent++;
         } on ReportOfflineException {
-          break; // still offline, try again later
-        } on ReportException catch (e) {
-          errorMessage = e.message; // keep it queued and try the next one
+          if (_session == session) {
+            syncError ??= 'Offline. Reports are still saved on this device.';
+          }
+          break;
+        } on ReportException catch (error) {
+          if (_session == session) syncError = error.message;
         }
       }
     } catch (_) {
-      // ignore unexpected storage errors; the reports stay queued
+      if (_session == session) syncError = 'Could not sync reports. Try again.';
+    } finally {
+      if (_session == session) {
+        await _refreshPendingQueue();
+        if (_session == session) {
+          isSyncing = false;
+          notifyListeners();
+        }
+      }
     }
-
-    isSyncing = false;
-    await _refreshPendingCount();
-    if (sent > 0) await loadAll();
-  }
-
-  void _finishSubmit() {
-    _resetForm();
-    isSubmitting = false;
-    notifyListeners();
+    if (sent > 0 && _session == session) await loadAll();
   }
 
   void _resetForm() {
@@ -122,14 +263,24 @@ class ReportViewModel extends ChangeNotifier {
   }
 
   Future<void> loadAll() async {
+    final session = _session;
     try {
-      _reports = await _repo.fetchReports();
-      _approved = await _repo.fetchApprovedCases();
-      _auditLogs = await _repo.fetchAuditLogs();
+      final reports = await _repo.fetchReports();
+      if (session != _session) return;
+      _reports = reports;
+      _hasLoadedReports = true;
+      final approved = await _repo.fetchApprovedCases();
+      if (session != _session) return;
+      _approved = approved;
+      final auditLogs = await _repo.fetchAuditLogs();
+      if (session != _session) return;
+      _auditLogs = auditLogs;
       errorMessage = null;
     } on ReportException catch (e) {
+      if (session != _session) return;
       errorMessage = e.message;
     } catch (_) {
+      if (session != _session) return;
       errorMessage = 'Could not load reports';
     }
     notifyListeners();
@@ -137,13 +288,34 @@ class ReportViewModel extends ChangeNotifier {
 
   /// Call on logout so the next person on this device never sees old data.
   void clear() {
+    _session++;
     _userId = null;
-    pendingCount = 0;
+    unawaited(_reportSubscription?.cancel());
+    _reportSubscription = null;
+    _unsent = [];
+    _ownReports = null;
+    _hasLoadedReports = false;
+    historyError = null;
+    syncError = null;
+    isSyncing = false;
+    _updateRetryTimer();
     _reports = [];
     _approved = [];
     _auditLogs = [];
+    _resetForm();
+    isLocating = false;
+    isSubmitting = false;
+    lastSubmitQueued = false;
     errorMessage = null;
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _session++;
+    _retryTimer?.cancel();
+    unawaited(_reportSubscription?.cancel());
+    super.dispose();
   }
 
   Future<void> reviewReport({
@@ -180,6 +352,7 @@ class ReportViewModel extends ChangeNotifier {
   }
 
   Future<void> pickPhoto(ImageSource source) async {
+    final session = _session;
     try {
       final file = await _picker.pickImage(
         source: source,
@@ -188,10 +361,13 @@ class ReportViewModel extends ChangeNotifier {
         imageQuality: 60,
       );
       if (file == null) return;
-      photoBytes = await file.readAsBytes();
+      final bytes = await file.readAsBytes();
+      if (session != _session) return;
+      photoBytes = bytes;
       photoPath = file.path;
       notifyListeners();
     } catch (e) {
+      if (session != _session) return;
       errorMessage = 'Could not load the photo';
       notifyListeners();
     }
@@ -226,6 +402,7 @@ class ReportViewModel extends ChangeNotifier {
   }
 
   Future<void> fetchLocation() async {
+    final session = _session;
     isLocating = true;
     errorMessage = null;
     notifyListeners();
@@ -243,10 +420,13 @@ class ReportViewModel extends ChangeNotifier {
         throw Exception('Location permission was denied');
       }
       final pos = await Geolocator.getCurrentPosition();
+      final place = await _lookupPlaceName(pos.latitude, pos.longitude);
+      if (session != _session) return;
       latitude = pos.latitude;
       longitude = pos.longitude;
-      locationName = await _lookupPlaceName(pos.latitude, pos.longitude);
+      locationName = place;
     } catch (e) {
+      if (session != _session) return;
       errorMessage = e.toString().replaceFirst('Exception: ', '');
     }
 
@@ -258,69 +438,88 @@ class ReportViewModel extends ChangeNotifier {
     required String userId,
     required String symptoms,
   }) async {
-    if (selectedDisease == null || latitude == null || longitude == null) {
+    if (isSubmitting) return false;
+
+    final disease = selectedDisease;
+    final lat = latitude;
+    final lng = longitude;
+    if (disease == null || lat == null || lng == null) {
       errorMessage = 'Please choose a disease and get your location';
       notifyListeners();
       return false;
     }
 
+    final session = _session;
+    final path = photoPath;
+    final bytes = photoBytes;
+    final place = locationName;
+    final anonymous = isAnonymous;
     isSubmitting = true;
     errorMessage = null;
     lastSubmitQueued = false;
     notifyListeners();
 
-    final id = _repo.newReportId(); // created first so a retry uses the same ID
-
     try {
-      await _repo.submitReport(
-        reportId: id,
-        userId: userId,
-        disease: selectedDisease!,
-        symptoms: symptoms,
-        photoPath: photoPath,
-        photoBytes: photoBytes,
-        latitude: latitude!,
-        longitude: longitude!,
-        locationName: locationName,
-        isAnonymous: isAnonymous,
-      );
-      await loadAll();
-      _finishSubmit();
-      syncPending(); // we are online, so also send older unsent reports
-      return true;
-    } on ReportOfflineException {
-      final saved = await _queue.add(PendingReport(
-        id: id,
-        userId: userId,
-        disease: selectedDisease!,
-        symptoms: symptoms,
-        photoBytes: photoBytes,
-        latitude: latitude!,
-        longitude: longitude!,
-        locationName: locationName,
-        isAnonymous: isAnonymous,
-      ));
-      if (!saved) {
-        errorMessage =
-        'You have too many unsent reports. Connect to the internet so they can be sent first.';
-        isSubmitting = false;
-        notifyListeners();
-        return false;
+      final id = _repo.newReportId();
+      try {
+        await _repo.submitReport(
+          reportId: id,
+          userId: userId,
+          disease: disease,
+          symptoms: symptoms,
+          photoPath: path,
+          photoBytes: bytes,
+          latitude: lat,
+          longitude: lng,
+          locationName: place,
+          isAnonymous: anonymous,
+        );
+      } on ReportOfflineException {
+        final saved = await _queue.add(
+          PendingReport(
+            id: id,
+            userId: userId,
+            disease: disease,
+            symptoms: symptoms,
+            photoBytes: bytes,
+            latitude: lat,
+            longitude: lng,
+            locationName: place,
+            isAnonymous: anonymous,
+            queuedAt: DateTime.now(),
+          ),
+        );
+        if (session != _session) return false;
+        if (!saved) {
+          errorMessage = 'You have too many unsent reports. Connect to the internet so they can be sent first.';
+          return false;
+        }
+        lastSubmitQueued = true;
+        await _refreshPendingQueue();
+        if (session != _session) return false;
+        _resetForm();
+        return true;
       }
-      lastSubmitQueued = true;
-      await _refreshPendingCount();
-      _finishSubmit();
+
+      if (session != _session) return false;
+      await loadAll();
+      if (session != _session) return false;
+      _resetForm();
+      syncPending();
       return true;
     } on ReportException catch (e) {
-      errorMessage = e.message;
-      isSubmitting = false;
-      notifyListeners();
+      if (session == _session) errorMessage = e.message;
       return false;
     } catch (_) {
-      errorMessage = 'Could not submit the report. Please try again.';
-      isSubmitting = false;
-      notifyListeners();
+      if (session == _session) {
+        errorMessage = 'Could not submit the report. Please try again.';
+      }
       return false;
+    } finally {
+      if (session == _session) {
+        isSubmitting = false;
+        notifyListeners();
+      }
     }
   }
 }
