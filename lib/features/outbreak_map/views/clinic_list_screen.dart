@@ -54,7 +54,7 @@ class ClinicListScreen extends StatelessWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(vm.errorMessage!, textAlign: TextAlign.center),
+                      Tr(vm.errorMessage!, textAlign: TextAlign.center),
                       const SizedBox(height: 12),
                       FilledButton(
                         onPressed: () => vm.load(latitude, longitude),
@@ -79,7 +79,7 @@ class ClinicListScreen extends StatelessWidget {
                     child: Row(
                       children: [
                         const Expanded(
-                          child: Text(
+                          child: Tr(
                             'Live clinic data is unavailable. These are DEMO places, '
                             'not real facilities.',
                             style: TextStyle(fontSize: 12),
@@ -96,7 +96,7 @@ class ClinicListScreen extends StatelessWidget {
                   width: double.infinity,
                   color: AppColors.warning.withValues(alpha: 0.15),
                   padding: const EdgeInsets.all(12),
-                  child: const Text(
+                  child: const Tr(
                     'This list is for convenience only and is not medical advice. '
                     'In an emergency, call 999.',
                     style: TextStyle(fontSize: 12),
@@ -117,19 +117,19 @@ class ClinicListScreen extends StatelessWidget {
                         ),
                         title: Text(f.name),
                         subtitle: Text(
-                          '${f.type == 'hospital' ? 'Hospital' : 'Clinic'}  •  ${_formatDistance(f.distanceMeters)}',
+                          '${tr(context, f.type == 'hospital' ? 'Hospital' : 'Clinic')}  •  ${_formatDistance(f.distanceMeters)}',
                         ),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             if (f.phone != null)
                               IconButton(
-                                tooltip: 'Call',
+                                tooltip: tr(context, 'Call'),
                                 icon: const Icon(Icons.call),
                                 onPressed: () => _call(f.phone!),
                               ),
                             IconButton(
-                              tooltip: 'Directions',
+                              tooltip: tr(context, 'Directions'),
                               icon: const Icon(Icons.directions),
                               onPressed: () => _openDirections(f),
                             ),

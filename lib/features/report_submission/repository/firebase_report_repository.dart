@@ -37,7 +37,7 @@ class FirebaseReportRepository implements ReportRepository {
       case 'unavailable':
         return const ReportOfflineException();
       default:
-        return ReportException('Server error (${e.code})');
+        return const ReportException('Server error. Please try again.');
     }
   }
 

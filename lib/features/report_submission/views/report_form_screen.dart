@@ -47,7 +47,7 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
     if (ok && lat != null && lng != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
+          content: Tr(
             queued
                 ? 'Your report is saved on this device. The app will retry while it is open.'
                 : 'Report submitted. Waiting for health officer review.',
@@ -84,7 +84,7 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
                       color: AppColors.warning.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Text(
+                    child: const Tr(
                       'This app does not give medical advice or diagnoses. '
                       'Reports are reviewed by health officers. '
                       'In an emergency, call 999.',
@@ -106,6 +106,7 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
                         .toList(),
                     onChanged: vm.setDisease,
                     validator: (v) => v == null ? 'Choose a disease' : null,
+                    errorBuilder: (_, error) => Tr(error),
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
@@ -123,6 +124,7 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
                     validator: (v) => (v == null || v.trim().length < 10)
                         ? 'Please write at least 10 characters'
                         : null,
+                    errorBuilder: (_, error) => Tr(error),
                   ),
                   const SizedBox(height: 16),
 
@@ -175,7 +177,7 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
                         : const Icon(Icons.my_location),
                     label: Text(
                       vm.latitude == null
-                          ? 'Get my location'
+                          ? tr(context, 'Get my location')
                           : (vm.locationName ??
                                 '${vm.latitude!.toStringAsFixed(4)}, ${vm.longitude!.toStringAsFixed(4)}'),
                       maxLines: 2,
@@ -198,7 +200,7 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
                   if (vm.errorMessage != null) ...[
                     const SizedBox(height: 8),
                     Text(
-                      vm.errorMessage!,
+                      tr(context, vm.errorMessage!),
                       style: const TextStyle(color: AppColors.danger),
                     ),
                   ],

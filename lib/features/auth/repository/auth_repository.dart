@@ -5,6 +5,11 @@ class AuthException implements Exception {
   const AuthException(this.message);
 }
 
+class EmailVerificationRequired extends AuthException {
+  const EmailVerificationRequired()
+    : super('Verify your email before continuing.');
+}
+
 abstract class AuthRepository {
   Future<UserModel> login(String email, String password);
   Future<UserModel> register({
@@ -13,6 +18,9 @@ abstract class AuthRepository {
     required String password,
   });
   Future<UserModel?> restoreSession();
+  Future<UserModel> confirmEmailVerification();
+  Future<void> resendVerificationEmail();
   Future<void> sendPasswordReset(String email);
+  Future<void> updateDisplayName(UserModel user, String name);
   Future<void> logout();
 }

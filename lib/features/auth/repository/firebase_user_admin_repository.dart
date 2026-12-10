@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../models/user_model.dart';
 import 'auth_repository.dart'; // for AuthException
 import 'user_admin_repository.dart';
@@ -14,7 +16,7 @@ class FirebaseUserAdminRepository implements UserAdminRepository {
       case 'unavailable':
         return const AuthException('No internet connection');
       default:
-        return AuthException('Server error (${e.code})');
+        return const AuthException('Server error. Please try again.');
     }
   }
 
@@ -29,7 +31,7 @@ class FirebaseUserAdminRepository implements UserAdminRepository {
           name: d['name'] as String? ?? '',
           email: d['email'] as String? ?? '',
           role: UserRole.values.firstWhere(
-                (r) => r.name == d['role'],
+            (r) => r.name == d['role'],
             orElse: () => UserRole.public,
           ),
         );
@@ -52,9 +54,12 @@ class FirebaseUserAdminRepository implements UserAdminRepository {
     }
     try {
       final batch = _db.batch();
-      batch.update(_db.collection('users').doc(target.id), {'role': newRole.name});
+      batch.update(_db.collection('users').doc(target.id), {
+        'role': newRole.name,
+      });
       batch.set(_db.collection('audit_logs').doc(), {
-        'reportId': target.id, // for role changes this holds the target user's ID
+        'reportId':
+            target.id, // for role changes this holds the target user's ID
         'action': 'role_changed',
         'performedBy': adminId,
         'reason': '${target.email}: ${target.role.name} -> ${newRole.name}',
@@ -62,7 +67,9 @@ class FirebaseUserAdminRepository implements UserAdminRepository {
       });
       await batch.commit().timeout(const Duration(seconds: 12));
     } on TimeoutException {
-      throw const AuthException('No connection. Please try again when you are online.');
+      throw const AuthException(
+        'No connection. Please try again when you are online.',
+      );
     } on FirebaseException catch (e) {
       throw _friendly(e);
     }

@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import '../../../core/constants/app_strings.dart';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
@@ -15,7 +17,9 @@ import '../repository/report_repository.dart';
 class ReportViewModel extends ChangeNotifier {
   final ReportRepository _repo;
 
-  ReportViewModel(this._repo);
+  ReportViewModel(this._repo, {this.languageCode});
+
+  final String Function()? languageCode;
 
   final ImagePicker _picker = ImagePicker();
 
@@ -148,12 +152,20 @@ class ReportViewModel extends ChangeNotifier {
           .where((r) => r.status == ReportStatus.approved)
           .length;
       final rejected = updates.length - approved;
+      final language = languageCode?.call() ?? 'en';
       final summary = [
-        if (approved > 0) '$approved approved',
-        if (rejected > 0) '$rejected rejected',
-      ].join(', ');
+        if (approved > 0)
+          trForLanguage(language, '{count} approved', {'count': approved}),
+        if (rejected > 0)
+          trForLanguage(language, '{count} rejected', {'count': rejected}),
+      ].join(language == 'zh' ? '，' : ', ');
       await LocalNotificationService.showReportDecision(
-        '$summary. Open My reports to see your results.',
+        trForLanguage(
+          language,
+          '{summary}. Open My reports to see your results.',
+          {'summary': summary},
+        ),
+        language: language,
       );
       delivered.addAll(
         updates.map((report) => '${report.id}:${report.status.name}'),
@@ -409,7 +421,9 @@ class ReportViewModel extends ChangeNotifier {
 
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
-        throw Exception('Location services are turned off');
+        if (session == _session)
+          errorMessage = 'Location services are turned off';
+        return;
       }
       var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
@@ -417,7 +431,9 @@ class ReportViewModel extends ChangeNotifier {
       }
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
-        throw Exception('Location permission was denied');
+        if (session == _session)
+          errorMessage = 'Location permission was denied';
+        return;
       }
       final pos = await Geolocator.getCurrentPosition();
       final place = await _lookupPlaceName(pos.latitude, pos.longitude);
@@ -425,13 +441,20 @@ class ReportViewModel extends ChangeNotifier {
       latitude = pos.latitude;
       longitude = pos.longitude;
       locationName = place;
-    } catch (e) {
-      if (session != _session) return;
-      errorMessage = e.toString().replaceFirst('Exception: ', '');
+    } on LocationServiceDisabledException {
+      if (session == _session)
+        errorMessage = 'Location services are turned off';
+    } on PermissionDeniedException {
+      if (session == _session) errorMessage = 'Location permission was denied';
+    } catch (_) {
+      if (session == _session)
+        errorMessage = 'Could not get your location. Try again.';
+    } finally {
+      if (session == _session) {
+        isLocating = false;
+        notifyListeners();
+      }
     }
-
-    isLocating = false;
-    notifyListeners();
   }
 
   Future<bool> submitReport({

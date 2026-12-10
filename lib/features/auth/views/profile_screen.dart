@@ -14,8 +14,74 @@ import '../../report_submission/viewmodel/report_viewmodel.dart';
 import 'login_screen.dart';
 import '../../notifications/viewmodel/local_notification_service.dart';
 import '../models/user_model.dart';
+import '../repository/auth_repository.dart';
 import '../viewmodel/auth_viewmodel.dart';
 import 'password_reset_screen.dart';
+
+class _EditName extends StatefulWidget {
+  const _EditName(this.name);
+  final String name;
+
+  @override
+  State<_EditName> createState() => _EditNameState();
+}
+
+class _EditNameState extends State<_EditName> {
+  late final _name = TextEditingController(text: widget.name);
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await context.read<AuthViewModel>().changeDisplayName(_name.text);
+      if (mounted) Navigator.pop(context);
+    } on AuthException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted)
+        setState(() => _error = 'Could not change your name. Try again.');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Tr('Change username'),
+    content: TextField(
+      controller: _name,
+      enabled: !_saving,
+      autofocus: true,
+      maxLength: 50,
+      onSubmitted: (_) => _save(),
+      decoration: InputDecoration(
+        labelText: tr(context, 'Full name'),
+        errorText: _error == null ? null : tr(context, _error!),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: _saving ? null : () => Navigator.pop(context),
+        child: const Tr('Cancel'),
+      ),
+      FilledButton(
+        onPressed: _saving ? null : _save,
+        child: Tr(_saving ? 'Saving…' : 'Save'),
+      ),
+    ],
+  );
+}
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, this.embedded = false});
@@ -114,6 +180,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         leading: const Icon(Icons.person_outline),
                         title: Text(user.name.isEmpty ? user.email : user.name),
                         subtitle: Text(user.email),
+                        trailing: IconButton(
+                          tooltip: tr(context, 'Change username'),
+                          icon: const Icon(Icons.edit_outlined),
+                          onPressed: () => showDialog<void>(
+                            context: context,
+                            builder: (_) => _EditName(user.name),
+                          ),
+                        ),
                       ),
                       ListTile(
                         leading: const Icon(Icons.badge_outlined),
@@ -191,7 +265,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 if (_error != null)
                   Text(
-                    _error!,
+                    tr(context, _error!),
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.error,
                     ),

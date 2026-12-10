@@ -21,6 +21,19 @@ class AuditLogScreen extends StatelessWidget {
               separatorBuilder: (_, __) => const Divider(height: 1),
               itemBuilder: (context, i) {
                 final l = logs[i];
+                final action = switch (l.action) {
+                  'role_changed' => 'Role changed for user {id}',
+                  'submitted' => 'Report {id} submitted',
+                  'approved' => 'Report {id} approved',
+                  'rejected' => 'Report {id} rejected',
+                  _ => 'Report {id} updated',
+                };
+                final localizations = MaterialLocalizations.of(context);
+                final timestamp = l.timestamp.toLocal();
+                final date = localizations.formatMediumDate(timestamp);
+                final time = localizations.formatTimeOfDay(
+                  TimeOfDay.fromDateTime(timestamp),
+                );
                 return ListTile(
                   leading: Icon(switch (l.action) {
                     'approved' => Icons.check_circle,
@@ -28,14 +41,10 @@ class AuditLogScreen extends StatelessWidget {
                     'role_changed' => Icons.manage_accounts,
                     _ => Icons.upload_file,
                   }),
-                  title: Text(
-                    l.action == 'role_changed'
-                        ? 'Role changed for user ${l.reportId}'
-                        : 'Report ${l.reportId} ${l.action}',
-                  ),
+                  title: Text(tr(context, action, {'id': l.reportId})),
                   subtitle: Text(
-                    'By ${l.performedBy}  •  ${l.timestamp}'
-                    '${l.reason != null ? '\nReason: ${l.reason}' : ''}',
+                    '${tr(context, 'By {user}', {'user': l.performedBy})} • $date $time'
+                    '${l.reason != null ? '\n${tr(context, 'Reason: {reason}', {'reason': l.reason!})}' : ''}',
                   ),
                   isThreeLine: l.reason != null,
                 );

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_strings.dart';
 import '../../report_submission/viewmodel/report_viewmodel.dart';
 import '../viewmodel/proximity_viewmodel.dart';
 
@@ -43,26 +45,30 @@ class _RedZoneBannerState extends State<RedZoneBanner> {
       color = Colors.grey;
       icon = Icons.location_off;
       title = 'Red Zone check unavailable';
-      subtitle = vm.errorMessage!;
+      subtitle = tr(context, vm.errorMessage!);
     } else if (!vm.hasChecked) {
       color = Colors.grey;
       icon = Icons.location_searching;
       title = 'Checking your area...';
-      subtitle = 'Looking for verified outbreaks near you';
+      subtitle = tr(context, 'Looking for verified outbreaks near you');
     } else if (vm.isInRedZone) {
       color = AppColors.danger;
       icon = Icons.warning_amber_rounded;
       title = 'Red Zone: you are near an outbreak';
-      subtitle = '${vm.nearbyCaseCount} verified case(s) within 1 km. '
-          'Avoid stagnant water and crowded places.';
+      subtitle = tr(
+        context,
+        '{count} verified case(s) within 1 km. Avoid stagnant water and crowded places.',
+        {'count': vm.nearbyCaseCount},
+      );
     } else {
       color = AppColors.safe;
       icon = Icons.check_circle_outline;
       title = 'No verified outbreak within 1 km';
       subtitle = vm.nearestMeters == null
-          ? 'No verified cases reported yet'
-          : 'Nearest outbreak area is about '
-          '${(vm.nearestMeters! / 1000).toStringAsFixed(1)} km away';
+          ? tr(context, 'No verified cases reported yet')
+          : tr(context, 'Nearest outbreak area is about {distance} km away', {
+              'distance': (vm.nearestMeters! / 1000).toStringAsFixed(1),
+            });
     }
 
     return Card(
@@ -81,22 +87,25 @@ class _RedZoneBannerState extends State<RedZoneBanner> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title,
-                      style: TextStyle(fontWeight: FontWeight.bold, color: color)),
+                  Text(
+                    tr(context, title),
+                    style: TextStyle(fontWeight: FontWeight.bold, color: color),
+                  ),
                   Text(subtitle),
                 ],
               ),
             ),
             vm.isChecking
                 ? const SizedBox(
-                height: 20,
-                width: 20,
-                child: CircularProgressIndicator(strokeWidth: 2))
+                    height: 20,
+                    width: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
                 : IconButton(
-              tooltip: 'Check now',
-              icon: const Icon(Icons.refresh),
-              onPressed: vm.check,
-            ),
+                    tooltip: tr(context, 'Check now'),
+                    icon: const Icon(Icons.refresh),
+                    onPressed: vm.check,
+                  ),
           ],
         ),
       ),

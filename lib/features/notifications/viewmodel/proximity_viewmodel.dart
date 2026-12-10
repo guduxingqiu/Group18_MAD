@@ -1,11 +1,17 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
+
 import '../../../core/utils/area_utils.dart';
 import '../../report_submission/models/outbreak_report.dart';
 import 'local_notification_service.dart';
 
 class ProximityViewModel extends ChangeNotifier {
+  ProximityViewModel({this.languageCode});
+
+  final String Function()? languageCode;
+
   static const double redZoneMeters = 1000;
 
   Timer? _timer;
@@ -41,7 +47,8 @@ class ProximityViewModel extends ChangeNotifier {
 
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
-        throw Exception('Location services are turned off');
+        errorMessage = 'Location services are turned off';
+        return;
       }
       var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
@@ -49,7 +56,8 @@ class ProximityViewModel extends ChangeNotifier {
       }
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
-        throw Exception('Location permission is needed for Red Zone alerts');
+        errorMessage = 'Location permission is needed for Red Zone alerts';
+        return;
       }
 
       final pos = await Geolocator.getCurrentPosition();
@@ -67,7 +75,11 @@ class ProximityViewModel extends ChangeNotifier {
       groups.forEach((key, list) {
         final c = areaCenter(list.first.latitude, list.first.longitude);
         final d = Geolocator.distanceBetween(
-            pos.latitude, pos.longitude, c.latitude, c.longitude);
+          pos.latitude,
+          pos.longitude,
+          c.latitude,
+          c.longitude,
+        );
         if (nearest == null || d < nearest!) nearest = d;
         if (d <= redZoneMeters) {
           inside.add(key);
@@ -79,8 +91,9 @@ class ProximityViewModel extends ChangeNotifier {
       final entered = inside.difference(_insideKeys);
       if (entered.isNotEmpty) {
         await LocalNotificationService.showRedZoneAlert(
-            '$caseCount verified case(s) reported within 1 km of your location. '
-                'Take precautions and avoid stagnant water or crowded areas.');
+          caseCount,
+          language: languageCode?.call() ?? 'en',
+        );
       }
 
       _insideKeys = inside;
@@ -89,12 +102,16 @@ class ProximityViewModel extends ChangeNotifier {
       nearestMeters = nearest;
       lastChecked = DateTime.now();
       hasChecked = true;
-    } catch (e) {
-      errorMessage = e.toString().replaceFirst('Exception: ', '');
+    } on LocationServiceDisabledException {
+      errorMessage = 'Location services are turned off';
+    } on PermissionDeniedException {
+      errorMessage = 'Location permission is needed for Red Zone alerts';
+    } catch (_) {
+      errorMessage = 'Could not get your location. Try again.';
+    } finally {
+      isChecking = false;
+      notifyListeners();
     }
-
-    isChecking = false;
-    notifyListeners();
   }
 
   @override

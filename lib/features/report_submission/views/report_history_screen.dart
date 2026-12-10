@@ -57,18 +57,22 @@ class ReportHistoryScreen extends StatelessWidget {
                   title: Tr(report.disease),
                   subtitle: Text(
                     report.queuedAt == null
-                        ? 'Queued'
-                        : 'Queued ${dateFormat.formatMediumDate(report.queuedAt!.toLocal())}',
+                        ? tr(context, 'Queued')
+                        : tr(context, 'Queued {date}', {
+                            'date': dateFormat.formatMediumDate(
+                              report.queuedAt!.toLocal(),
+                            ),
+                          }),
                   ),
                   children: [ListTile(title: Text(report.symptoms))],
                 ),
               const SizedBox(height: 16),
             ],
-            if (vm.historyError != null) Text(vm.historyError!),
+            if (vm.historyError != null) Tr(vm.historyError!),
             if (reports.isEmpty && vm.historyError == null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Text(
+                child: Tr(
                   vm.hasLoadedHistory
                       ? 'No submitted reports yet.'
                       : vm.errorMessage ?? 'Loading reports…',

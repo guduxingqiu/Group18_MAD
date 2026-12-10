@@ -125,8 +125,8 @@ class ReviewReportsScreen extends StatelessWidget {
                               '${r.latitude.toStringAsFixed(4)}, ${r.longitude.toStringAsFixed(4)}',
                         ),
                         Text(
-                          'Reported by: ${r.userId}'
-                          '${r.isAnonymous ? ' (anonymous on public feed)' : ''}',
+                          '${tr(context, 'Reported by: {user}', {'user': r.userId})}'
+                          '${r.isAnonymous ? ' (${tr(context, 'Anonymous on public feed')})' : ''}',
                         ),
                         Text(
                           tr(context, 'Time: {time}', {

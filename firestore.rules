@@ -1,0 +1,80 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function canUseApp() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && (request.auth.token.get('email_verified', false) == true
+          || get(/databases/$(database)/documents/users/$(request.auth.uid))
+            .data.get('requiresEmailVerification', false) == false);
+    }
+    function allowedSignupEmail() {
+      return request.auth.token.email is string && request.auth.token.email.matches(
+        '(?i)^[^@]+@(gmail[.]com|outlook[.]com|hotmail[.]com|live[.]com|yahoo[.]com|yahoo[.]com[.]my|ymail[.]com|icloud[.]com|me[.]com)$');
+    }
+    function userRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+    function isOfficer() { return canUseApp() && userRole() == 'healthOfficer'; }
+    function isAdmin() { return canUseApp() && userRole() == 'admin'; }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn() && request.auth.uid == uid
+                    && allowedSignupEmail()
+                    && request.resource.data.requiresEmailVerification == true
+                    && request.resource.data.role == 'public';
+      // Account owners may edit only their own display name.
+      allow update: if canUseApp() && request.auth.uid == uid
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+                    && request.resource.data.name is string
+                    && request.resource.data.name.size() >= 2
+                    && request.resource.data.name.size() <= 50;
+      // Only an admin may change a role, never their own, and nothing else.
+      allow update: if isAdmin() && uid != request.auth.uid
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
+                    && request.resource.data.role in ['public', 'healthOfficer', 'admin'];
+      allow delete: if false;
+    }
+
+    // Full reports: exact location, reporter ID, photo.
+    match /reports/{id} {
+      allow create: if canUseApp()
+                    && request.resource.data.userId == request.auth.uid
+                    && request.resource.data.status == 'pending';
+      allow read: if canUseApp()
+                  && (resource == null || resource.data.userId == request.auth.uid || isOfficer());
+      allow update: if isOfficer()
+                    && resource.data.status == 'pending'
+                    && request.resource.data.status in ['approved', 'rejected']
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(['status', 'reviewedBy', 'reviewedAt']);
+      allow delete: if false;
+    }
+
+    // Area-level data only: no user ID, no exact position.
+    match /public_cases/{id} {
+      allow read: if canUseApp();
+      allow create: if isOfficer();
+      allow update, delete: if false;
+    }
+
+    // Permanent history: create-only, nobody can edit or delete.
+    match /audit_logs/{id} {
+      allow read: if isOfficer() || isAdmin();
+      allow create: if canUseApp() && request.resource.data.performedBy == request.auth.uid
+                    && (request.resource.data.action == 'submitted'
+                        || (isOfficer() && request.resource.data.action in ['approved', 'rejected'])
+                        || (isAdmin() && request.resource.data.action == 'role_changed'));
+      allow update, delete: if false;
+    }
+
+    // For your clinic list (Option B), added later.
+    match /facilities/{id} {
+      allow read: if canUseApp();
+      allow write: if false;
+    }
+  }
+}

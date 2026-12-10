@@ -1,3 +1,4 @@
+import '../../../core/constants/app_preferences.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/widgets/account_header.dart';
 import '../../../core/widgets/ios_widgets.dart';
@@ -13,6 +14,155 @@ import '../../dashboard/views/main_shell.dart';
 import '../viewmodel/auth_viewmodel.dart';
 import '../../report_submission/viewmodel/report_viewmodel.dart';
 import '../repository/auth_repository.dart';
+
+class _AccountActions extends StatelessWidget {
+  const _AccountActions();
+
+  static const _flags = {'en': '🇬🇧', 'ms': '🇲🇾', 'zh': '🇨🇳'};
+
+  @override
+  Widget build(BuildContext context) {
+    final preferences = context.watch<AppPreferences?>();
+    if (preferences == null) return const SizedBox.shrink();
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: tr(context, dark ? 'Light' : 'Dark'),
+          icon: Icon(
+            dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+          ),
+          onPressed: () =>
+              preferences.setTheme(dark ? ThemeMode.light : ThemeMode.dark),
+        ),
+        PopupMenuButton<String>(
+          tooltip: tr(context, 'Language'),
+          initialValue: preferences.locale.languageCode,
+          onSelected: preferences.setLanguage,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Text(
+              _flags[preferences.locale.languageCode] ?? _flags['en']!,
+              style: const TextStyle(fontSize: 22),
+            ),
+          ),
+          itemBuilder: (_) => [
+            for (final item in AppPreferences.languages.entries)
+              PopupMenuItem(
+                value: item.key,
+                child: Text('${_flags[item.key]}  ${item.value}'),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class VerifyEmailScreen extends StatefulWidget {
+  const VerifyEmailScreen({super.key});
+
+  @override
+  State<VerifyEmailScreen> createState() => _VerifyEmailScreenState();
+}
+
+class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
+  bool _busy = false;
+  String? _message;
+
+  Future<void> _run(Future<void> Function(AuthViewModel) action) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      await action(context.read<AuthViewModel>());
+    } on AuthException catch (error) {
+      if (mounted) setState(() => _message = error.message);
+    } catch (_) {
+      if (mounted)
+        setState(() => _message = 'Something went wrong. Please try again.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Tr('Verify email'),
+      actions: const [_AccountActions()],
+    ),
+    body: AnimatedAmbientBackground(
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: Column(
+              children: [
+                const AccountHeader(),
+                const SizedBox(height: 24),
+                const Tr(
+                  'Open the verification link in your email, then return here. Check your spam folder or resend the email if needed.',
+                  textAlign: TextAlign.center,
+                ),
+                if (_message != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Tr(_message!, textAlign: TextAlign.center),
+                  ),
+                const SizedBox(height: 16),
+                CustomButton(
+                  label: 'I verified my email',
+                  isLoading: _busy,
+                  onPressed: () => _run((auth) async {
+                    await auth.confirmEmailVerification();
+                    if (!mounted) return;
+                    context.read<ReportViewModel>().onLogin(
+                      auth.currentUser!.id,
+                    );
+                    Navigator.of(context).pushAndRemoveUntil(
+                      iosRoute(const MainShell()),
+                      (_) => false,
+                    );
+                  }),
+                ),
+                IosTextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => _run((auth) async {
+                          await auth.resendVerificationEmail();
+                          if (mounted)
+                            setState(
+                              () => _message = 'Verification email sent.',
+                            );
+                        }),
+                  child: const Tr('Resend verification email'),
+                ),
+                IosTextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => _run((auth) async {
+                          await auth.logout();
+                          if (mounted)
+                            Navigator.of(context).pushAndRemoveUntil(
+                              iosRoute(const LoginScreen()),
+                              (_) => false,
+                            );
+                        }),
+                  child: const Tr('Sign out'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -43,6 +193,12 @@ class _LoginScreenState extends State<LoginScreen> {
     );
 
     if (!mounted) return;
+    if (vm.verificationPending) {
+      Navigator.of(
+        context,
+      ).pushAndRemoveUntil(iosRoute(const VerifyEmailScreen()), (_) => false);
+      return;
+    }
     if (success) {
       context.read<ReportViewModel>().onLogin(vm.currentUser!.id);
       Navigator.of(context).pushReplacement(iosRoute(const MainShell()));
@@ -54,6 +210,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final vm = context.watch<AuthViewModel>();
 
     return Scaffold(
+      appBar: AppBar(actions: const [_AccountActions()]),
       body: AnimatedAmbientBackground(
         tint: AmbientTint.login,
         child: SafeArea(
@@ -88,14 +245,14 @@ class _LoginScreenState extends State<LoginScreen> {
                         controller: _passwordController,
                         obscureText: true,
                         prefixIcon: Icons.lock_outline,
-                        validator: (v) => (v == null || v.length < 6)
-                            ? 'At least 6 characters'
+                        validator: (v) => v == null || v.isEmpty
+                            ? 'Enter your password'
                             : null,
                       ),
                       if (vm.errorMessage != null) ...[
                         const SizedBox(height: 12),
                         Text(
-                          vm.errorMessage!,
+                          tr(context, vm.errorMessage!),
                           style: const TextStyle(color: AppColors.danger),
                         ),
                       ],
@@ -175,6 +332,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
 
     if (!mounted) return;
+    if (vm.verificationPending) {
+      Navigator.of(
+        context,
+      ).pushAndRemoveUntil(iosRoute(const VerifyEmailScreen()), (_) => false);
+      return;
+    }
     if (success) {
       context.read<ReportViewModel>().onLogin(vm.currentUser!.id);
       // Clear the whole stack (login + register) and go to the dashboard
@@ -188,7 +351,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final vm = context.watch<AuthViewModel>();
 
     return Scaffold(
-      appBar: AppBar(title: const Tr('Create Account')),
+      appBar: AppBar(
+        title: const Tr('Create Account'),
+        actions: const [_AccountActions()],
+      ),
       body: AnimatedAmbientBackground(
         tint: AmbientTint.register,
         fromTint: AmbientTint.login,
@@ -206,15 +372,20 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       const AccountHeader(),
                       const SizedBox(height: 24),
                       CustomTextField(
-                        label: 'Full name',
+                        validateWhileEditing: true,
+                        label: 'Username',
                         controller: _nameController,
                         prefixIcon: Icons.person_outline,
-                        validator: (v) => (v == null || v.trim().length < 2)
-                            ? 'Enter your name'
-                            : null,
+                        validator: (v) {
+                          final length = (v ?? '').trim().length;
+                          return length < 2 || length > 50
+                              ? 'Use 2 to 50 characters.'
+                              : null;
+                        },
                       ),
                       const SizedBox(height: 16),
                       CustomTextField(
+                        validateWhileEditing: true,
                         label: 'Email',
                         controller: _emailController,
                         keyboardType: TextInputType.emailAddress,
@@ -224,33 +395,62 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             return 'Enter your email';
                           final ok = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
                               .hasMatch(v.trim());
-                          return ok ? null : 'Enter a valid email';
+                          if (!ok) return 'Enter a valid email';
+                          final domain = v.trim().split('@').last.toLowerCase();
+                          const allowed = {
+                            'gmail.com',
+                            'outlook.com',
+                            'hotmail.com',
+                            'live.com',
+                            'yahoo.com',
+                            'yahoo.com.my',
+                            'ymail.com',
+                            'icloud.com',
+                            'me.com',
+                          };
+                          return allowed.contains(domain)
+                              ? null
+                              : 'Use Gmail, Outlook, Hotmail, Live, Yahoo, Ymail, iCloud, or Me.';
                         },
                       ),
                       const SizedBox(height: 16),
                       CustomTextField(
+                        validateWhileEditing: true,
                         label: 'Password',
                         controller: _passwordController,
                         obscureText: true,
                         prefixIcon: Icons.lock_outline,
-                        validator: (v) => (v == null || v.length < 6)
-                            ? 'At least 6 characters'
-                            : null,
+                        validator: (v) {
+                          final password = v ?? '';
+                          final valid =
+                              password.length >= 8 &&
+                              RegExp(r'[A-Z]').hasMatch(password) &&
+                              RegExp(r'[0-9]').hasMatch(password) &&
+                              RegExp(r'[^A-Za-z0-9\s]').hasMatch(password);
+                          return valid
+                              ? null
+                              : 'Use 8 or more characters, an uppercase letter, a number, and a symbol.';
+                        },
                       ),
                       const SizedBox(height: 16),
                       CustomTextField(
+                        validateWhileEditing: true,
                         label: 'Confirm password',
                         controller: _confirmController,
                         obscureText: true,
                         prefixIcon: Icons.lock_outline,
-                        validator: (v) => v != _passwordController.text
-                            ? 'Passwords do not match'
-                            : null,
+                        validator: (v) {
+                          if (v == null || v.isEmpty)
+                            return 'Confirm your password';
+                          return v != _passwordController.text
+                              ? 'Passwords do not match'
+                              : null;
+                        },
                       ),
                       if (vm.errorMessage != null) ...[
                         const SizedBox(height: 12),
                         Text(
-                          vm.errorMessage!,
+                          tr(context, vm.errorMessage!),
                           style: const TextStyle(color: AppColors.danger),
                         ),
                       ],
@@ -324,7 +524,10 @@ class _PasswordResetScreenState extends State<PasswordResetScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Tr('Reset password')),
+      appBar: AppBar(
+        title: const Tr('Reset password'),
+        actions: const [_AccountActions()],
+      ),
       body: AnimatedAmbientBackground(
         tint: AmbientTint.reset,
         fromTint: widget.fromTint,
@@ -367,7 +570,7 @@ class _PasswordResetScreenState extends State<PasswordResetScreen> {
                           Padding(
                             padding: const EdgeInsets.only(top: 12),
                             child: Text(
-                              _error!,
+                              tr(context, _error!),
                               style: TextStyle(
                                 color: Theme.of(context).colorScheme.error,
                               ),

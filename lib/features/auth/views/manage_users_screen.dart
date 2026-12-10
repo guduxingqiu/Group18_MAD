@@ -33,9 +33,8 @@ class ManageUsersScreen extends StatelessWidget {
         title: const Tr('Change role?'),
         content: Text(
           '${target.name} (${target.email})\n'
-          '${_label(target.role)}  →  ${_label(newRole)}\n\n'
-          'This is recorded in the audit trail. The user must log in again '
-          'for the new role to take effect.',
+          '${tr(ctx, _label(target.role))}  →  ${tr(ctx, _label(newRole))}\n\n'
+          '${tr(ctx, 'This is recorded in the audit trail. The user must log in again for the new role to take effect.')}',
         ),
         actions: [
           TextButton(
@@ -51,19 +50,23 @@ class ManageUsersScreen extends StatelessWidget {
     );
     if (ok != true || !context.mounted) return;
 
-    final messenger = ScaffoldMessenger.of(context);
     final success = await vm.setRole(
       adminId: adminId,
       target: target,
       newRole: newRole,
     );
+    if (!context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
     messenger.clearSnackBars();
     messenger.showSnackBar(
       SnackBar(
         content: Text(
           success
-              ? '${target.name} is now ${_label(newRole)}'
-              : (vm.errorMessage ?? 'Could not change the role'),
+              ? tr(context, '{name} is now {role}', {
+                  'name': target.name,
+                  'role': tr(context, _label(newRole)),
+                })
+              : tr(context, vm.errorMessage ?? 'Could not change the role'),
         ),
       ),
     );
@@ -86,7 +89,7 @@ class ManageUsersScreen extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(vm.errorMessage!),
+                    Tr(vm.errorMessage!),
                     const SizedBox(height: 12),
                     FilledButton(
                       onPressed: vm.load,
@@ -122,8 +125,14 @@ class ManageUsersScreen extends StatelessWidget {
                           UserRole.healthOfficer => Icons.medical_services,
                           UserRole.public => Icons.person,
                         }, color: AppColors.primary),
-                        title: Text(isMe ? '${u.name} (you)' : u.name),
-                        subtitle: Text('${u.email}\n${_label(u.role)}'),
+                        title: Text(
+                          isMe
+                              ? tr(context, '{name} (you)', {'name': u.name})
+                              : u.name,
+                        ),
+                        subtitle: Text(
+                          '${u.email}\n${tr(context, _label(u.role))}',
+                        ),
                         isThreeLine: true,
                         trailing: isMe
                             ? null

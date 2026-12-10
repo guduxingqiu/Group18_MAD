@@ -60,6 +60,16 @@ class _MainShellState extends State<MainShell> {
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 280);
+    final staff = role == UserRole.healthOfficer || role == UserRole.admin;
+    final titles = [..._titles];
+    final icons = [..._icons];
+    if (role == UserRole.healthOfficer) {
+      titles[2] = 'Reviews';
+      icons[2] = Icons.fact_check_outlined;
+    } else if (role == UserRole.admin) {
+      titles[2] = 'Admin tools';
+      icons[2] = Icons.admin_panel_settings_outlined;
+    }
     final pages = [
       _Overview(onDisease: (disease) => _selectTab(1, disease: disease)),
       OutbreakMapScreen(
@@ -67,7 +77,21 @@ class _MainShellState extends State<MainShell> {
         embedded: true,
         initialDisease: _requestedDisease ?? '',
       ),
-      ReportHistoryScreen(embedded: true, tools: _ReportTools(role: role)),
+      if (staff)
+        SafeArea(
+          top: false,
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(18),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: _ReportTools(role: role),
+              ),
+            ),
+          ),
+        )
+      else
+        ReportHistoryScreen(embedded: true, tools: _ReportTools(role: role)),
       const ProfileScreen(embedded: true),
     ];
 
@@ -77,7 +101,7 @@ class _MainShellState extends State<MainShell> {
           children: [
             const WthBrand(),
             const SizedBox(width: 12),
-            Expanded(child: Tr(_titles[_tab])),
+            Expanded(child: Tr(titles[_tab])),
           ],
         ),
       ),
@@ -202,8 +226,8 @@ class _MainShellState extends State<MainShell> {
                     destinations: [
                       for (var index = 0; index < _titles.length; index++)
                         NavigationDestination(
-                          icon: Icon(_icons[index]),
-                          label: tr(context, _titles[index]),
+                          icon: Icon(icons[index]),
+                          label: tr(context, titles[index]),
                         ),
                     ],
                   ),
@@ -328,7 +352,11 @@ class _ReportTools extends StatelessWidget {
             IosCard(
               onPressed: () => Navigator.of(context).push(iosRoute(screen)),
               child: ListTile(
-                leading: Icon(icon),
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: role == UserRole.public ? 4 : 22,
+                ),
+                leading: CircleAvatar(child: Icon(icon)),
                 title: Tr(title),
                 trailing: const Icon(Icons.chevron_right),
               ),

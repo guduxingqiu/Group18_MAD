@@ -74,7 +74,24 @@ class MockAuthRepository implements AuthRepository {
   Future<UserModel?> restoreSession() async => null;
 
   @override
+  Future<UserModel> confirmEmailVerification() async =>
+      throw const EmailVerificationRequired();
+
+  @override
+  Future<void> resendVerificationEmail() async {}
+
+  @override
   Future<void> sendPasswordReset(String email) async {}
+
+  @override
+  Future<void> updateDisplayName(UserModel user, String name) async {
+    final account = _accounts[user.email];
+    if (account == null) return;
+    _accounts[user.email] = _Account(
+      UserModel(id: user.id, name: name, email: user.email, role: user.role),
+      account.password,
+    );
+  }
 
   @override
   Future<void> logout() async {}

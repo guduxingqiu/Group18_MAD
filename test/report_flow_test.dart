@@ -230,7 +230,8 @@ void main() {
       });
 
       final repo = _StreamingReportRepository();
-      final vm = ReportViewModel(repo);
+      var language = 'en';
+      final vm = ReportViewModel(repo, languageCode: () => language);
       addTearDown(() async {
         vm.dispose();
         await repo.updates.close();
@@ -272,6 +273,17 @@ void main() {
         ReportStatus.approved,
       ]);
       expect(notificationBodies.single, contains('1 approved, 1 rejected'));
+
+      language = 'zh';
+      repo.updates.add((
+        reports: [
+          approved,
+          rejected.copyWith(status: ReportStatus.approved),
+        ],
+        fromServer: true,
+      ));
+      await pumpEventQueue();
+      expect(notificationBodies.last, '1 份已批准。请打开“我的报告”查看结果。');
     },
   );
 

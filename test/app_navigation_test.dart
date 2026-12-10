@@ -1,3 +1,4 @@
+import 'package:what_the_health/features/auth/repository/auth_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,7 +27,91 @@ class _RoleAccount extends MockAuthRepository {
       UserModel(id: 'account', name: 'Test user', email: email, role: role);
 }
 
+class _AwaitingEmail extends MockAuthRepository {
+  int resends = 0;
+
+  @override
+  Future<UserModel> register({
+    required String name,
+    required String email,
+    required String password,
+  }) async => throw const EmailVerificationRequired();
+
+  @override
+  Future<void> resendVerificationEmail() async {
+    resends++;
+  }
+}
+
 void main() {
+  testWidgets('registration requires verification and lets the user resend', (
+    tester,
+  ) async {
+    final repo = _AwaitingEmail();
+    final auth = AuthViewModel(repo);
+    addTearDown(auth.dispose);
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: auth,
+        child: MaterialApp(
+          theme: appTheme(Brightness.light),
+          home: const RegisterScreen(),
+        ),
+      ),
+    );
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'Test user');
+    await tester.enterText(fields.at(1), 'tester@outlook.com');
+    await tester.enterText(fields.at(2), 'Example123!');
+    await tester.enterText(fields.at(3), 'Example123!');
+    await tester.ensureVisible(find.text('Register'));
+    await tester.tap(find.text('Register'));
+    await tester.pumpAndSettle();
+    expect(find.text('Verify email'), findsOneWidget);
+    expect(auth.isLoggedIn, isFalse);
+
+    await tester.tap(find.text('I verified my email'));
+    await tester.pumpAndSettle();
+    expect(find.text('Verify your email before continuing.'), findsOneWidget);
+
+    await tester.tap(find.text('Resend verification email'));
+    await tester.pumpAndSettle();
+    expect(repo.resends, 1);
+    expect(find.text('Verification email sent.'), findsOneWidget);
+  });
+  testWidgets('Register blocks a mistyped Gmail domain', (tester) async {
+    final auth = AuthViewModel(MockAuthRepository());
+    addTearDown(auth.dispose);
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: auth,
+        child: MaterialApp(
+          theme: appTheme(Brightness.light),
+          home: const RegisterScreen(),
+        ),
+      ),
+    );
+
+    expect(find.text('Username'), findsOneWidget);
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'Test user');
+    await tester.enterText(fields.at(1), 'tester@gmil.com');
+    await tester.enterText(fields.at(2), 'Example123!');
+    await tester.enterText(fields.at(3), 'Example123!');
+    await tester.ensureVisible(find.text('Register'));
+    await tester.tap(find.text('Register'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'Use Gmail, Outlook, Hotmail, Live, Yahoo, Ymail, iCloud, or Me.',
+      ),
+      findsOneWidget,
+    );
+    expect(auth.isLoggedIn, isFalse);
+    expect(auth.isLoading, isFalse);
+  });
+
   testWidgets(
     'Android can swipe back from Register using the iOS edge gesture',
     (tester) async {
@@ -128,9 +213,12 @@ void main() {
         matching: find.text('Dashboard'),
       );
       expect(tester.getCenter(logo).dx, lessThan(tester.getCenter(title).dx));
-      await tester.tap(find.text('My reports'));
+      await tester.tap(
+        find.text(role == UserRole.admin ? 'Admin tools' : 'Reviews'),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Audit Trail'), findsOneWidget);
+      expect(find.text('No submitted reports yet.'), findsNothing);
       expect(
         find.text('Review reports'),
         role == UserRole.healthOfficer ? findsOneWidget : findsNothing,
@@ -142,6 +230,14 @@ void main() {
 
       await tester.tap(find.text('Profile'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Change username'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '  Updated name  ');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(auth.currentUser!.name, 'Updated name');
+      expect(find.text('Updated name'), findsOneWidget);
+
       await tester.tap(find.text('Theme'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Dark').last);

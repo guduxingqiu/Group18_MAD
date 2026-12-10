@@ -32,22 +32,30 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
-  final AuthRepository authRepo =
-      FirebaseAuthRepository(); // was MockAuthRepository()
+  final preferences = AppPreferences(await SharedPreferences.getInstance());
+  String languageCode() => preferences.locale.languageCode;
+
+  final AuthRepository authRepo = FirebaseAuthRepository(
+    languageCode: languageCode,
+  ); // was MockAuthRepository()
   final ReportRepository reportRepo =
       FirebaseReportRepository(); // was MockReportRepository()
   final ClinicRepository clinicRepo =
       FirebaseClinicRepository(); // was OverpassClinicRepository()
 
-  final preferences = AppPreferences(await SharedPreferences.getInstance());
   runApp(
     MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => preferences),
         Provider<ClinicRepository>.value(value: clinicRepo),
         ChangeNotifierProvider(create: (_) => AuthViewModel(authRepo)),
-        ChangeNotifierProvider(create: (_) => ReportViewModel(reportRepo)),
-        ChangeNotifierProvider(create: (_) => ProximityViewModel()),
+        ChangeNotifierProvider(
+          create: (_) =>
+              ReportViewModel(reportRepo, languageCode: languageCode),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => ProximityViewModel(languageCode: languageCode),
+        ),
         Provider<UserAdminRepository>.value(
           value: FirebaseUserAdminRepository(),
         ),
@@ -114,7 +122,9 @@ class _WthAppState extends State<WthApp> {
             );
           }
           return snapshot.data == null
-              ? const LoginScreen()
+              ? (context.read<AuthViewModel>().verificationPending
+                    ? const VerifyEmailScreen()
+                    : const LoginScreen())
               : const MainShell();
         },
       ),

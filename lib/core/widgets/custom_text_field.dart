@@ -8,6 +8,7 @@ class CustomTextField extends StatelessWidget {
   final bool obscureText;
   final TextInputType keyboardType;
   final IconData? prefixIcon;
+  final bool validateWhileEditing;
   final String? Function(String?)? validator;
 
   const CustomTextField({
@@ -18,6 +19,7 @@ class CustomTextField extends StatelessWidget {
     this.keyboardType = TextInputType.text,
     this.prefixIcon,
     this.validator,
+    this.validateWhileEditing = false,
   });
 
   @override
@@ -26,12 +28,11 @@ class CustomTextField extends StatelessWidget {
       controller: controller,
       obscureText: obscureText,
       keyboardType: keyboardType,
-      validator: validator == null
-          ? null
-          : (value) {
-              final error = validator!(value);
-              return error == null ? null : tr(context, error);
-            },
+      validator: validator,
+      autovalidateMode: validateWhileEditing
+          ? AutovalidateMode.onUserInteraction
+          : AutovalidateMode.disabled,
+      errorBuilder: (_, error) => Tr(error),
       decoration: InputDecoration(
         labelText: tr(context, label),
         prefixIcon: prefixIcon != null ? Icon(prefixIcon) : null,
