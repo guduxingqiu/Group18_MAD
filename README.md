@@ -2,6 +2,24 @@
 
 Public Health and Disease Outbreak Reporter
 
+## Web admin panel
+
+Run the dedicated admin app in Chrome from the project root.
+
+```sh
+flutter run -d chrome --target lib/admin_main.dart
+```
+
+Sign in with an existing Firebase administrator account. **Manage Users** lets
+you search for accounts and change another user's role. **Audit Trail** shows
+the recorded changes and report activity.
+
+Create a static web build in `build/admin-web` with the following command.
+
+```sh
+flutter build web --target lib/admin_main.dart --output build/admin-web
+```
+
 ## Getting Started
 
 This project is a starting point for a Flutter application.

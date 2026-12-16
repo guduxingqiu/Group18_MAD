@@ -10,7 +10,9 @@ import '../viewmodel/admin_viewmodel.dart';
 import '../viewmodel/auth_viewmodel.dart';
 
 class ManageUsersScreen extends StatelessWidget {
-  const ManageUsersScreen({super.key});
+  const ManageUsersScreen({super.key, this.embedded = false});
+
+  final bool embedded;
 
   static String _label(UserRole r) => switch (r) {
     UserRole.public => 'Public',
@@ -78,88 +80,120 @@ class ManageUsersScreen extends StatelessWidget {
 
     return ChangeNotifierProvider(
       create: (ctx) => AdminViewModel(ctx.read<UserAdminRepository>())..load(),
-      child: Scaffold(
-        appBar: AppBar(title: const Tr('Manage Users')),
-        body: Consumer<AdminViewModel>(
-          builder: (context, vm, _) {
-            if (vm.isLoading)
-              return const Center(child: CircularProgressIndicator());
-            if (vm.errorMessage != null && vm.users.isEmpty) {
-              return Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Tr(vm.errorMessage!),
-                    const SizedBox(height: 12),
-                    FilledButton(
-                      onPressed: vm.load,
-                      child: const Tr('Try again'),
-                    ),
-                  ],
-                ),
-              );
-            }
-            return Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: TextField(
-                    onChanged: vm.setQuery,
-                    decoration: InputDecoration(
-                      prefixIcon: Icon(Icons.search),
-                      hintText: tr(context, 'Search by name or email'),
-                      border: OutlineInputBorder(),
+      child: Builder(
+        builder: (context) {
+          final directory = Consumer<AdminViewModel>(
+            builder: (context, vm, _) {
+              if (vm.isLoading)
+                return const Center(child: CircularProgressIndicator());
+              if (vm.errorMessage != null && vm.users.isEmpty) {
+                return Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Tr(vm.errorMessage!),
+                      const SizedBox(height: 12),
+                      FilledButton(
+                        onPressed: vm.load,
+                        child: const Tr('Try again'),
+                      ),
+                    ],
+                  ),
+                );
+              }
+              return Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            onChanged: vm.setQuery,
+                            decoration: InputDecoration(
+                              prefixIcon: Icon(Icons.search),
+                              hintText: tr(context, 'Search by name or email'),
+                              labelText: embedded ? 'Search users' : null,
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        if (embedded) ...[
+                          const SizedBox(width: 12),
+                          IconButton(
+                            tooltip: 'Refresh users',
+                            onPressed: vm.isSaving ? null : vm.load,
+                            icon: const Icon(Icons.refresh),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                ),
-                Expanded(
-                  child: ListView.separated(
-                    itemCount: vm.users.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
-                    itemBuilder: (context, i) {
-                      final u = vm.users[i];
-                      final isMe = u.id == myId;
-                      return ListTile(
-                        leading: Icon(switch (u.role) {
-                          UserRole.admin => Icons.admin_panel_settings,
-                          UserRole.healthOfficer => Icons.medical_services,
-                          UserRole.public => Icons.person,
-                        }, color: AppColors.primary),
-                        title: Text(
-                          isMe
-                              ? tr(context, '{name} (you)', {'name': u.name})
-                              : u.name,
-                        ),
-                        subtitle: Text(
-                          '${u.email}\n${tr(context, _label(u.role))}',
-                        ),
-                        isThreeLine: true,
-                        trailing: isMe
-                            ? null
-                            : PopupMenuButton<UserRole>(
-                                tooltip: tr(context, 'Change role'),
-                                onSelected: (r) => _change(context, vm, u, r),
-                                itemBuilder: (_) => [
-                                  for (final r in UserRole.values)
-                                    if (r != u.role)
-                                      PopupMenuItem(
-                                        value: r,
-                                        child: Text(
-                                          tr(context, 'Make {role}', {
-                                            'role': tr(context, _label(r)),
-                                          }),
-                                        ),
+                  Expanded(
+                    child: vm.users.isEmpty
+                        ? const Center(child: Text('No matching users'))
+                        : ListView.separated(
+                            itemCount: vm.users.length,
+                            separatorBuilder: (_, __) =>
+                                const Divider(height: 1),
+                            itemBuilder: (context, i) {
+                              final u = vm.users[i];
+                              final isMe = u.id == myId;
+                              return ListTile(
+                                leading: Icon(switch (u.role) {
+                                  UserRole.admin => Icons.admin_panel_settings,
+                                  UserRole.healthOfficer =>
+                                    Icons.medical_services,
+                                  UserRole.public => Icons.person,
+                                }, color: AppColors.primary),
+                                title: Text(
+                                  isMe
+                                      ? tr(context, '{name} (you)', {
+                                          'name': u.name,
+                                        })
+                                      : u.name,
+                                ),
+                                subtitle: Text(
+                                  '${u.email}\n${tr(context, _label(u.role))}',
+                                ),
+                                isThreeLine: true,
+                                trailing: isMe
+                                    ? null
+                                    : PopupMenuButton<UserRole>(
+                                        enabled: !vm.isSaving,
+                                        tooltip: tr(context, 'Change role'),
+                                        onSelected: (r) =>
+                                            _change(context, vm, u, r),
+                                        itemBuilder: (_) => [
+                                          for (final r in UserRole.values)
+                                            if (r != u.role)
+                                              PopupMenuItem(
+                                                value: r,
+                                                child: Text(
+                                                  tr(context, 'Make {role}', {
+                                                    'role': tr(
+                                                      context,
+                                                      _label(r),
+                                                    ),
+                                                  }),
+                                                ),
+                                              ),
+                                        ],
                                       ),
-                                ],
-                              ),
-                      );
-                    },
+                              );
+                            },
+                          ),
                   ),
-                ),
-              ],
-            );
-          },
-        ),
+                ],
+              );
+            },
+          );
+          if (embedded) return directory;
+          return Scaffold(
+            appBar: AppBar(title: const Tr('Manage Users')),
+            body: directory,
+          );
+        },
       ),
     );
   }
