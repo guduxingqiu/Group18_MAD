@@ -39,18 +39,31 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // A display name is optional for compatibility with older clients.
+    function ownDisplayName(name) {
+      return name == null || (name is string &&
+        name == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.name);
+    }
+    function validReporterName(data, field) {
+      return data.get(field, null) == null ||
+        (data.get('isAnonymous', true) == false && ownDisplayName(data[field]));
+    }
+
     // Full reports: exact location, reporter ID, photo.
     match /reports/{id} {
       allow create: if canUseApp()
                     && request.resource.data.userId == request.auth.uid
+                    && validReporterName(request.resource.data, 'reporterName')
                     && request.resource.data.status == 'pending';
       allow read: if canUseApp()
                   && (resource == null || resource.data.userId == request.auth.uid || isOfficer());
       allow update: if isOfficer()
                     && resource.data.status == 'pending'
                     && request.resource.data.status in ['approved', 'rejected']
+                    && request.resource.data.reviewedBy == request.auth.uid
+                    && request.resource.data.get('reviewReason', '') is string
                     && request.resource.data.diff(resource.data).affectedKeys()
-                         .hasOnly(['status', 'reviewedBy', 'reviewedAt']);
+                         .hasOnly(['status', 'reviewedBy', 'reviewedAt', 'reviewReason']);
       allow delete: if false;
     }
 
@@ -65,7 +78,9 @@ service cloud.firestore {
     match /audit_logs/{id} {
       allow read: if isOfficer() || isAdmin();
       allow create: if canUseApp() && request.resource.data.performedBy == request.auth.uid
-                    && (request.resource.data.action == 'submitted'
+                    && ownDisplayName(request.resource.data.get('actorName', null))
+                    && ((request.resource.data.action == 'submitted'
+                         && validReporterName(request.resource.data, 'actorName'))
                         || (isOfficer() && request.resource.data.action in ['approved', 'rejected'])
                         || (isAdmin() && request.resource.data.action == 'role_changed'));
       allow update, delete: if false;

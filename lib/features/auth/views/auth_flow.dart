@@ -214,7 +214,7 @@ class _LoginScreenState extends State<LoginScreen> {
       body: AnimatedAmbientBackground(
         tint: AmbientTint.login,
         child: SafeArea(
-          child: Center(
+          child: _AuthLayout(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
               child: ConstrainedBox(
@@ -224,7 +224,13 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const AccountHeader(),
+                      if (MediaQuery.sizeOf(context).width < 1024)
+                        const AccountHeader()
+                      else
+                        Tr(
+                          'Login',
+                          style: Theme.of(context).textTheme.headlineMedium,
+                        ),
                       const SizedBox(height: 28),
                       CustomTextField(
                         label: 'Email',
@@ -359,7 +365,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         tint: AmbientTint.register,
         fromTint: AmbientTint.login,
         child: SafeArea(
-          child: Center(
+          child: _AuthLayout(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
               child: ConstrainedBox(
@@ -369,7 +375,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const AccountHeader(),
+                      if (MediaQuery.sizeOf(context).width < 1024)
+                        const AccountHeader()
+                      else
+                        Tr(
+                          'Create Account',
+                          style: Theme.of(context).textTheme.headlineMedium,
+                        ),
                       const SizedBox(height: 24),
                       CustomTextField(
                         validateWhileEditing: true,
@@ -532,7 +544,7 @@ class _PasswordResetScreenState extends State<PasswordResetScreen> {
         tint: AmbientTint.reset,
         fromTint: widget.fromTint,
         child: SafeArea(
-          child: Center(
+          child: _AuthLayout(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
               child: ConstrainedBox(
@@ -542,7 +554,13 @@ class _PasswordResetScreenState extends State<PasswordResetScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const AccountHeader(),
+                      if (MediaQuery.sizeOf(context).width < 1024)
+                        const AccountHeader()
+                      else
+                        Tr(
+                          'Reset password',
+                          style: Theme.of(context).textTheme.headlineMedium,
+                        ),
                       const SizedBox(height: 24),
                       if (_sent) ...[
                         const Tr(
@@ -591,6 +609,71 @@ class _PasswordResetScreenState extends State<PasswordResetScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _AuthLayout extends StatelessWidget {
+  const _AuthLayout({required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.sizeOf(context).width < 1024) return Center(child: child);
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Expanded(
+          flex: 5,
+          child: Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xff102541), Color(0xff185276)],
+              ),
+            ),
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(44),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.health_and_safety,
+                      color: Color(0xff80ceff),
+                      size: 76,
+                    ),
+                    const SizedBox(height: 24),
+                    Text(
+                      'What The Health',
+                      style: theme.textTheme.displaySmall?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Tr(
+                      'Track local outbreaks, report symptoms and follow your review status.',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        height: 1.5,
+                        color: const Color(0xffd7ecff),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        Expanded(
+          flex: 6,
+          child: Center(
+            child: Card(
+              child: Padding(padding: const EdgeInsets.all(18), child: child),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

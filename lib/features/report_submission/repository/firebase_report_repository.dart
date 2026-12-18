@@ -30,6 +30,18 @@ class FirebaseReportRepository implements ReportRepository {
     return (doc.data()?['role'] as String?) ?? 'public';
   }
 
+  Future<String?> _username(String uid) async {
+    final profile = await _db
+        .collection('users')
+        .doc(uid)
+        .get(const GetOptions(source: Source.server))
+        .timeout(_sendTimeout);
+    final name = profile.data()?['name'];
+    return name is String && name.trim().isNotEmpty && name != uid
+        ? name
+        : null;
+  }
+
   ReportException _friendly(FirebaseException e) {
     switch (e.code) {
       case 'permission-denied':
@@ -48,7 +60,12 @@ class FirebaseReportRepository implements ReportRepository {
     final photo = d['photoBase64'] as String?;
     return OutbreakReport(
       id: doc.id,
+      reviewedAt: (d['reviewedAt'] as Timestamp?)?.toDate(),
+      reviewReason: d['reviewReason'] as String?,
       userId: d['userId'] as String? ?? '',
+      reporterName: d['isAnonymous'] == false
+          ? d['reporterName'] as String?
+          : null,
       disease: d['disease'] as String? ?? '',
       symptoms: d['symptoms'] as String? ?? '',
       photoBytes: photo == null ? null : base64Decode(photo),
@@ -152,7 +169,18 @@ class FirebaseReportRepository implements ReportRepository {
           id: doc.id,
           reportId: d['reportId'] as String? ?? '',
           action: d['action'] as String? ?? '',
+          hasImage: d['hasImage'] as bool?,
+          fromRole: d['fromRole'] as String?,
+          toRole: d['toRole'] as String?,
+          targetName: d['targetName'] as String?,
           performedBy: d['performedBy'] as String? ?? '',
+          isAnonymous: d['isAnonymous'] as bool?,
+          actorName: d['action'] == 'submitted' && d['isAnonymous'] != false
+              ? null
+              : d['actorName'] as String?,
+          disease: d['disease'] as String?,
+          symptoms: d['symptoms'] as String?,
+          submittedAt: (d['submittedAt'] as Timestamp?)?.toDate(),
           reason: d['reason'] as String?,
           timestamp: (d['timestamp'] as Timestamp?)?.toDate() ?? DateTime.now(),
         );
@@ -189,7 +217,9 @@ class FirebaseReportRepository implements ReportRepository {
           .collection('audit_logs')
           .doc('submitted-${reportRef.id}');
 
+      final name = isAnonymous ? null : await _username(userId);
       final result = OutbreakReport(
+        reporterName: name,
         id: reportRef.id,
         userId: userId,
         disease: disease,
@@ -215,7 +245,8 @@ class FirebaseReportRepository implements ReportRepository {
 
       final batch = _db.batch();
       batch.set(reportRef, {
-        'userId': userId, // always stored, even when anonymous
+        'userId': userId,
+        'reporterName': ?name,
         'disease': disease,
         'symptoms': symptoms,
         if (photoBytes != null) 'photoBase64': base64Encode(photoBytes),
@@ -229,7 +260,11 @@ class FirebaseReportRepository implements ReportRepository {
       batch.set(logRef, {
         'reportId': reportRef.id,
         'action': 'submitted',
+        'hasImage': photoBytes != null,
         'performedBy': userId,
+        'isAnonymous': isAnonymous,
+        'actorName': ?name,
+        'disease': disease,
         'timestamp': FieldValue.serverTimestamp(),
       });
       await batch.commit().timeout(_sendTimeout);
@@ -252,43 +287,62 @@ class FirebaseReportRepository implements ReportRepository {
     try {
       final reportRef = _db.collection('reports').doc(reportId);
       final logRef = _db.collection('audit_logs').doc();
+      final officerName = await _username(officerId);
       final status = approve ? 'approved' : 'rejected';
 
-      await _db.runTransaction<void>((transaction) async {
-        final snapshot = await transaction.get(reportRef);
-        final data = snapshot.data();
-        if (data == null) throw const ReportException('Report not found');
-        if (data['status'] != 'pending') {
-          throw const ReportException('This report has already been reviewed');
-        }
+      Future<void> recordDecision({required bool shareReason}) =>
+          _db.runTransaction<void>((transaction) async {
+            final snapshot = await transaction.get(reportRef);
+            final data = snapshot.data();
+            if (data == null) throw const ReportException('Report not found');
+            if (data['status'] != 'pending') {
+              throw const ReportException(
+                'This report has already been reviewed',
+              );
+            }
 
-        transaction.update(reportRef, {
-          'status': status,
-          'reviewedBy': officerId,
-          'reviewedAt': FieldValue.serverTimestamp(),
-        });
+            transaction.update(reportRef, {
+              'status': status,
+              'reviewedBy': officerId,
+              if (shareReason) 'reviewReason': ?reason,
+              'reviewedAt': FieldValue.serverTimestamp(),
+            });
 
-        transaction.set(logRef, {
-          'reportId': reportId,
-          'action': status,
-          'performedBy': officerId,
-          'reason': ?reason,
-          'timestamp': FieldValue.serverTimestamp(),
-        });
+            transaction.set(logRef, {
+              'reportId': reportId,
+              'action': status,
+              'hasImage': data['photoBase64'] != null,
+              'isAnonymous': data['isAnonymous'],
+              'performedBy': officerId,
+              'actorName': ?officerName,
+              'disease': data['disease'],
+              'symptoms': data['symptoms'],
+              'submittedAt': data['createdAt'],
+              'reason': ?reason,
+              'timestamp': FieldValue.serverTimestamp(),
+            });
 
-        if (approve) {
-          final lat = (data['latitude'] as num).toDouble();
-          final lng = (data['longitude'] as num).toDouble();
-          final center = areaCenter(lat, lng);
-          transaction.set(_db.collection('public_cases').doc(reportId), {
-            'disease': data['disease'],
-            'areaKey': areaKey(lat, lng),
-            'areaLat': center.latitude,
-            'areaLng': center.longitude,
-            'approvedAt': FieldValue.serverTimestamp(),
-          });
-        }
-      }, timeout: _sendTimeout);
+            if (approve) {
+              final lat = (data['latitude'] as num).toDouble();
+              final lng = (data['longitude'] as num).toDouble();
+              final center = areaCenter(lat, lng);
+              transaction.set(_db.collection('public_cases').doc(reportId), {
+                'disease': data['disease'],
+                'areaKey': areaKey(lat, lng),
+                'areaLat': center.latitude,
+                'areaLng': center.longitude,
+                'approvedAt': FieldValue.serverTimestamp(),
+              });
+            }
+          }, timeout: _sendTimeout);
+      try {
+        await recordDecision(shareReason: true);
+      } on FirebaseException catch (e) {
+        // Older deployments restrict report edits to the original review fields.
+        // Keep the reason in the staff log until the new rules are deployed.
+        if (e.code != 'permission-denied' || reason == null) rethrow;
+        await recordDecision(shareReason: false);
+      }
     } on TimeoutException {
       throw const ReportException(
         'Could not confirm the decision. Refresh and try again.',

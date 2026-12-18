@@ -8,5 +8,6 @@ abstract class UserAdminRepository {
     required String adminId,
     required UserModel target,
     required UserRole newRole,
+    required String reason,
   });
 }

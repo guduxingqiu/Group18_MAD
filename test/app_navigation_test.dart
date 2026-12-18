@@ -1,5 +1,8 @@
 import 'package:what_the_health/features/auth/repository/auth_repository.dart';
 import 'package:flutter/material.dart';
+
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -264,6 +267,35 @@ void main() {
       expect(restored.themeMode, ThemeMode.dark);
       expect(restored.locale.languageCode, 'zh');
       restored.dispose();
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1280, 800);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpAndSettle();
+      expect(find.text('What The Health'), findsOneWidget);
+      final collapse = find.byIcon(Icons.keyboard_double_arrow_left);
+      expect(
+        tester.getCenter(collapse).dx,
+        greaterThan(tester.getCenter(find.text('What The Health')).dx),
+      );
+      await tester.tap(collapse);
+      await tester.pumpAndSettle();
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(500, 15));
+      await mouse.moveTo(
+        tester.getCenter(find.byIcon(Icons.health_and_safety).first),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.keyboard_double_arrow_right));
+      await mouse.removePointer();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.history).first);
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.person_outline).first);
+      await tester.pumpAndSettle();
+      expect(find.text('语言'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   }
 }

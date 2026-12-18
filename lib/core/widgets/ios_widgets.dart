@@ -209,6 +209,26 @@ class IosPicker<T> extends StatelessWidget {
   final IconData? icon;
 
   Future<void> _open(BuildContext context) async {
+    if (MediaQuery.sizeOf(context).width >= 1024) {
+      final selected = await showDialog<T>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          title: Text(title),
+          children: [
+            for (final item in options.entries)
+              ListTile(
+                selected: item.key == value,
+                title: Text(item.value),
+                trailing: item.key == value ? const Icon(Icons.check) : null,
+                onTap: () => Navigator.pop(ctx, item.key),
+              ),
+          ],
+        ),
+      );
+      if (context.mounted && selected != null && selected != value)
+        onSelected(selected);
+      return;
+    }
     final selected = await showCupertinoModalPopup<T>(
       context: context,
       builder: (context) => SafeArea(

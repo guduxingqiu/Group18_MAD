@@ -24,6 +24,15 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
   final _symptomsController = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted)
+        context.read<ReportViewModel>().fetchLocation(automatic: true);
+    });
+  }
+
+  @override
   void dispose() {
     _symptomsController.dispose();
     super.dispose();
@@ -65,13 +74,134 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
   Widget build(BuildContext context) {
     final vm = context.watch<ReportViewModel>();
 
+    final wide = MediaQuery.sizeOf(context).width >= 1024;
+    final fields = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DropdownButtonFormField<String>(
+          initialValue: vm.selectedDisease,
+          decoration: InputDecoration(
+            labelText: tr(context, 'Suspected disease'),
+            border: OutlineInputBorder(),
+            filled: true,
+            fillColor: Theme.of(context).colorScheme.surfaceContainerLow,
+          ),
+          items: inScopeDiseases
+              .map((d) => DropdownMenuItem(value: d, child: Tr(d)))
+              .toList(),
+          onChanged: vm.setDisease,
+          validator: (v) => v == null ? 'Choose a disease' : null,
+          errorBuilder: (_, error) => Tr(error),
+        ),
+        const SizedBox(height: 16),
+        TextFormField(
+          controller: _symptomsController,
+          maxLines: wide ? 9 : 4,
+          decoration: InputDecoration(
+            labelText: tr(context, 'Describe your symptoms'),
+            alignLabelWithHint: true,
+            border: OutlineInputBorder(),
+            filled: true,
+            fillColor: Theme.of(context).colorScheme.surfaceContainerLow,
+          ),
+          validator: (v) => (v == null || v.trim().length < 10)
+              ? 'Please write at least 10 characters'
+              : null,
+          errorBuilder: (_, error) => Tr(error),
+        ),
+        const SizedBox(height: 16),
+      ],
+    );
+    final attachments = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Photo
+        if (vm.photoBytes != null) ...[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Image.memory(vm.photoBytes!, height: 180, fit: BoxFit.cover),
+          ),
+          TextButton.icon(
+            onPressed: vm.removePhoto,
+            icon: const Icon(Icons.delete_outline),
+            label: const Tr('Remove photo'),
+          ),
+        ] else
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => vm.pickPhoto(ImageSource.camera),
+                  icon: const Icon(Icons.photo_camera),
+                  label: const Tr('Camera'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => vm.pickPhoto(ImageSource.gallery),
+                  icon: const Icon(Icons.photo_library),
+                  label: const Tr('Gallery'),
+                ),
+              ),
+            ],
+          ),
+        const SizedBox(height: 16),
+
+        // Location
+        OutlinedButton.icon(
+          onPressed: vm.isLocating ? null : vm.fetchLocation,
+          icon: vm.isLocating
+              ? const SizedBox(
+                  height: 16,
+                  width: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.my_location),
+          label: Text(
+            vm.latitude == null
+                ? tr(context, 'Get my location')
+                : (vm.locationName ??
+                      '${vm.latitude!.toStringAsFixed(4)}, ${vm.longitude!.toStringAsFixed(4)}'),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        const SizedBox(height: 8),
+
+        // Anonymous switch
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Tr('Report anonymously'),
+          subtitle: const Tr(
+            'Hide my username in reviews and activity logs. My account stays linked to this report.',
+          ),
+          value: vm.isAnonymous,
+          onChanged: vm.setAnonymous,
+        ),
+
+        if (vm.errorMessage != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            tr(context, vm.errorMessage!),
+            style: const TextStyle(color: AppColors.danger),
+          ),
+        ],
+        const SizedBox(height: 16),
+        CustomButton(
+          label: 'Submit Report',
+          isLoading: vm.isSubmitting,
+          onPressed: vm.isLocating ? null : _submit,
+        ),
+      ],
+    );
     return Scaffold(
       appBar: AppBar(title: const Tr('Report Symptoms')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 500),
+            constraints: BoxConstraints(maxWidth: wide ? 980 : 500),
             child: Form(
               key: _formKey,
               child: Column(
@@ -91,125 +221,19 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
                       style: TextStyle(fontSize: 12),
                     ),
                   ),
-                  DropdownButtonFormField<String>(
-                    initialValue: vm.selectedDisease,
-                    decoration: InputDecoration(
-                      labelText: tr(context, 'Suspected disease'),
-                      border: OutlineInputBorder(),
-                      filled: true,
-                      fillColor: Theme.of(context)
-                          .colorScheme
-                          .surfaceContainerLow,
-                    ),
-                    items: inScopeDiseases
-                        .map((d) => DropdownMenuItem(value: d, child: Tr(d)))
-                        .toList(),
-                    onChanged: vm.setDisease,
-                    validator: (v) => v == null ? 'Choose a disease' : null,
-                    errorBuilder: (_, error) => Tr(error),
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _symptomsController,
-                    maxLines: 4,
-                    decoration: InputDecoration(
-                      labelText: tr(context, 'Describe your symptoms'),
-                      alignLabelWithHint: true,
-                      border: OutlineInputBorder(),
-                      filled: true,
-                      fillColor: Theme.of(context)
-                          .colorScheme
-                          .surfaceContainerLow,
-                    ),
-                    validator: (v) => (v == null || v.trim().length < 10)
-                        ? 'Please write at least 10 characters'
-                        : null,
-                    errorBuilder: (_, error) => Tr(error),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Photo
-                  if (vm.photoBytes != null) ...[
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: Image.memory(
-                        vm.photoBytes!,
-                        height: 180,
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                    TextButton.icon(
-                      onPressed: vm.removePhoto,
-                      icon: const Icon(Icons.delete_outline),
-                      label: const Tr('Remove photo'),
-                    ),
-                  ] else
+                  if (wide)
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () => vm.pickPhoto(ImageSource.camera),
-                            icon: const Icon(Icons.photo_camera),
-                            label: const Tr('Camera'),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () => vm.pickPhoto(ImageSource.gallery),
-                            icon: const Icon(Icons.photo_library),
-                            label: const Tr('Gallery'),
-                          ),
-                        ),
+                        Expanded(child: fields),
+                        const SizedBox(width: 28),
+                        Expanded(child: attachments),
                       ],
-                    ),
-                  const SizedBox(height: 16),
-
-                  // Location
-                  OutlinedButton.icon(
-                    onPressed: vm.isLocating ? null : vm.fetchLocation,
-                    icon: vm.isLocating
-                        ? const SizedBox(
-                            height: 16,
-                            width: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.my_location),
-                    label: Text(
-                      vm.latitude == null
-                          ? tr(context, 'Get my location')
-                          : (vm.locationName ??
-                                '${vm.latitude!.toStringAsFixed(4)}, ${vm.longitude!.toStringAsFixed(4)}'),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-
-                  // Anonymous switch
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Tr('Report anonymously'),
-                    subtitle: const Tr(
-                      'Your name is hidden on the public feed',
-                    ),
-                    value: vm.isAnonymous,
-                    onChanged: vm.setAnonymous,
-                  ),
-
-                  if (vm.errorMessage != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      tr(context, vm.errorMessage!),
-                      style: const TextStyle(color: AppColors.danger),
-                    ),
+                    )
+                  else ...[
+                    fields,
+                    attachments,
                   ],
-                  const SizedBox(height: 16),
-                  CustomButton(
-                    label: 'Submit Report',
-                    isLoading: vm.isSubmitting,
-                    onPressed: _submit,
-                  ),
                 ],
               ),
             ),

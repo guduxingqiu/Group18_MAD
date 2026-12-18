@@ -1,5 +1,9 @@
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+
+import 'desktop_workspace.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -47,7 +51,9 @@ class _MainShellState extends State<MainShell> {
     if (index == _tab) return;
     setState(() {
       if (disease != null) _requestedDisease = disease;
-      _outgoing = MediaQuery.disableAnimationsOf(context) ? null : _tab;
+      _outgoing = kIsWeb || MediaQuery.disableAnimationsOf(context)
+          ? null
+          : _tab;
       _tab = index;
       _visited.add(index);
     });
@@ -55,9 +61,13 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
     final colors = Theme.of(context).colorScheme;
     final role = context.watch<AuthViewModel>().currentUser?.role;
-    final duration = MediaQuery.disableAnimationsOf(context)
+    if (size.width >= 1024 && size.height >= 540 && role != null) {
+      return DesktopWorkspace(key: ValueKey(role), role: role);
+    }
+    final duration = kIsWeb || MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 280);
     final staff = role == UserRole.healthOfficer || role == UserRole.admin;
@@ -112,7 +122,8 @@ class _MainShellState extends State<MainShell> {
           fit: StackFit.expand,
           children: [
             for (var index = 0; index < pages.length; index++)
-              if (_visited.contains(index))
+              if (_visited.contains(index) &&
+                  !(kIsWeb && index == 1 && _tab != 1))
                 Offstage(
                   offstage: index != _tab && index != _outgoing,
                   child: TickerMode(
@@ -331,7 +342,7 @@ class _ReportTools extends StatelessWidget {
           'Review reports',
           const ReviewReportsScreen(),
         ),
-        (Icons.history, 'Audit Trail', const AuditLogScreen()),
+        (Icons.history, 'Audit Trail', const AuditLogScreen(reportsOnly: true)),
       ],
       UserRole.admin => [
         (

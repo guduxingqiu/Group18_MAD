@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../../core/constants/app_strings.dart';
 
 import 'package:dio/dio.dart';
@@ -26,10 +28,13 @@ class ReportViewModel extends ChangeNotifier {
   // Data cached from the repository
   List<OutbreakReport> _reports = [];
   List<AuditLog> _auditLogs = [];
-  List<OutbreakReport> _approved = [];
+  List<OutbreakReport>? _approved;
+  bool get hasLoadedCases => _approved != null;
+  String? _caseError;
+  String? get caseError => _caseError;
   Map<String, int> get approvedByDisease {
     final counts = <String, int>{};
-    for (final r in _approved) {
+    for (final r in approvedReports) {
       counts[r.disease] = (counts[r.disease] ?? 0) + 1;
     }
     return counts;
@@ -82,7 +87,7 @@ class ReportViewModel extends ChangeNotifier {
   List<AuditLog> get auditLogs => List.unmodifiable(_auditLogs);
   List<OutbreakReport> get pendingReports =>
       _reports.where((r) => r.status == ReportStatus.pending).toList();
-  List<OutbreakReport> get approvedReports => List.unmodifiable(_approved);
+  List<OutbreakReport> get approvedReports => _approved ?? const [];
 
   /// Call after signing in or restoring the saved session.
   Future<void> onLogin(String userId) async {
@@ -90,6 +95,9 @@ class ReportViewModel extends ChangeNotifier {
     if (_userId != null) clear();
     final session = ++_session;
     _userId = userId;
+    final prefs = await SharedPreferences.getInstance();
+    if (session != _session) return;
+    isAnonymous = prefs.getBool('anonymous:$userId') ?? false;
 
     await _refreshPendingQueue();
     if (_session != session) return;
@@ -266,7 +274,7 @@ class ReportViewModel extends ChangeNotifier {
 
   void _resetForm() {
     selectedDisease = null;
-    isAnonymous = false;
+
     photoBytes = null;
     photoPath = null;
     latitude = null;
@@ -276,6 +284,8 @@ class ReportViewModel extends ChangeNotifier {
 
   Future<void> loadAll() async {
     final session = _session;
+    var loadedCases = false;
+    _caseError = null;
     try {
       final reports = await _repo.fetchReports();
       if (session != _session) return;
@@ -283,7 +293,9 @@ class ReportViewModel extends ChangeNotifier {
       _hasLoadedReports = true;
       final approved = await _repo.fetchApprovedCases();
       if (session != _session) return;
-      _approved = approved;
+      _approved = List.unmodifiable(approved);
+      loadedCases = true;
+      notifyListeners();
       final auditLogs = await _repo.fetchAuditLogs();
       if (session != _session) return;
       _auditLogs = auditLogs;
@@ -295,6 +307,7 @@ class ReportViewModel extends ChangeNotifier {
       if (session != _session) return;
       errorMessage = 'Could not load reports';
     }
+    if (!loadedCases) _caseError = errorMessage;
     notifyListeners();
   }
 
@@ -302,6 +315,7 @@ class ReportViewModel extends ChangeNotifier {
   void clear() {
     _session++;
     _userId = null;
+    isAnonymous = false;
     unawaited(_reportSubscription?.cancel());
     _reportSubscription = null;
     _unsent = [];
@@ -312,7 +326,8 @@ class ReportViewModel extends ChangeNotifier {
     isSyncing = false;
     _updateRetryTimer();
     _reports = [];
-    _approved = [];
+    _approved = null;
+    _caseError = null;
     _auditLogs = [];
     _resetForm();
     isLocating = false;
@@ -360,6 +375,13 @@ class ReportViewModel extends ChangeNotifier {
 
   void setAnonymous(bool value) {
     isAnonymous = value;
+    final uid = _userId;
+    if (uid != null)
+      unawaited(
+        SharedPreferences.getInstance().then(
+          (prefs) => prefs.setBool('anonymous:$uid', value),
+        ),
+      );
     notifyListeners();
   }
 
@@ -413,19 +435,30 @@ class ReportViewModel extends ChangeNotifier {
     return null; // the form shows coordinates instead
   }
 
-  Future<void> fetchLocation() async {
+  Future<void> fetchLocation({bool automatic = false}) async {
+    if (isLocating || isSubmitting) return;
+    latitude = null;
+    longitude = null;
+    locationName = null;
     final session = _session;
     isLocating = true;
     errorMessage = null;
     notifyListeners();
 
     try {
+      var permission = await Geolocator.checkPermission();
+      if (session != _session) return;
+      if (automatic &&
+          permission != LocationPermission.whileInUse &&
+          permission != LocationPermission.always) {
+        return;
+      }
       if (!await Geolocator.isLocationServiceEnabled()) {
         if (session == _session)
           errorMessage = 'Location services are turned off';
         return;
       }
-      var permission = await Geolocator.checkPermission();
+      if (session != _session) return;
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
       }
@@ -435,8 +468,16 @@ class ReportViewModel extends ChangeNotifier {
           errorMessage = 'Location permission was denied';
         return;
       }
-      final pos = await Geolocator.getCurrentPosition();
-      final place = await _lookupPlaceName(pos.latitude, pos.longitude);
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          timeLimit: Duration(seconds: 15),
+        ),
+      );
+      if (session != _session) return;
+      final place = await _lookupPlaceName(
+        pos.latitude,
+        pos.longitude,
+      ).timeout(const Duration(seconds: 8), onTimeout: () => null);
       if (session != _session) return;
       latitude = pos.latitude;
       longitude = pos.longitude;

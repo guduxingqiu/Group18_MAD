@@ -35,6 +35,7 @@ void main() {
       final locale = ValueNotifier(const Locale('en'));
       final proximity = _NearbyCases();
       final reports = ReportViewModel(MockReportRepository());
+      await reports.loadAll();
       addTearDown(locale.dispose);
       addTearDown(proximity.dispose);
       addTearDown(reports.dispose);

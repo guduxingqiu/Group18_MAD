@@ -61,6 +61,8 @@ class MockReportRepository implements ReportRepository {
         reportId: report.id,
         action: 'submitted',
         performedBy: userId,
+        isAnonymous: isAnonymous,
+        disease: disease,
         timestamp: now,
       ),
     );
@@ -78,6 +80,8 @@ class MockReportRepository implements ReportRepository {
     if (index == -1) throw Exception('Report not found');
 
     _reports[index] = _reports[index].copyWith(
+      reviewedAt: DateTime.now(),
+      reviewReason: reason,
       status: approve ? ReportStatus.approved : ReportStatus.rejected,
     );
 
@@ -87,6 +91,9 @@ class MockReportRepository implements ReportRepository {
         reportId: reportId,
         action: approve ? 'approved' : 'rejected',
         performedBy: officerId,
+        disease: _reports[index].disease,
+        symptoms: _reports[index].symptoms,
+        submittedAt: _reports[index].createdAt,
         reason: reason,
         timestamp: DateTime.now(),
       ),

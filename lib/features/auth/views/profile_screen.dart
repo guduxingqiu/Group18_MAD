@@ -158,6 +158,80 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final user = context.watch<AuthViewModel>().currentUser;
     final preferences = context.watch<AppPreferences>();
+    final account = <Widget>[
+      if (user != null) ...[
+        IosCard(
+          child: Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.person_outline),
+                title: Text(user.name.isEmpty ? user.email : user.name),
+                subtitle: Text(user.email),
+                trailing: IconButton(
+                  tooltip: tr(context, 'Change username'),
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => _EditName(user.name),
+                  ),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.badge_outlined),
+                title: const Tr('Account role'),
+                subtitle: Tr(switch (user.role) {
+                  UserRole.public => 'Public',
+                  UserRole.healthOfficer => 'Health officer',
+                  UserRole.admin => 'Administrator',
+                }),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ];
+    final settings = <Widget>[
+      IosCard(
+        child: Column(
+          children: [
+            IosPicker<ThemeMode>(
+              icon: Icons.palette_outlined,
+              title: tr(context, 'Theme'),
+              value: preferences.themeMode,
+              options: {
+                ThemeMode.light: tr(context, 'Light'),
+                ThemeMode.dark: tr(context, 'Dark'),
+                ThemeMode.system: tr(context, 'System'),
+              },
+              onSelected: preferences.setTheme,
+            ),
+            IosPicker<String>(
+              icon: Icons.language,
+              title: tr(context, 'Language'),
+              value: preferences.locale.languageCode,
+              options: AppPreferences.languages,
+              onSelected: preferences.setLanguage,
+            ),
+          ],
+        ),
+      ),
+      if (user != null && LocalNotificationService.supportsDeviceAlerts)
+        IosCard(
+          child: ListTile(
+            leading: const Icon(Icons.notifications_outlined),
+            title: const Tr('Report review alerts'),
+            subtitle: const Tr(
+              'Get device alerts for approvals and rejections. Results are always available in My reports.',
+            ),
+            trailing: CupertinoSwitch(
+              value: _reviewAlerts ?? false,
+              onChanged: _reviewAlerts == null || _saving
+                  ? null
+                  : (value) => _setReviewAlerts(user.id, value),
+            ),
+          ),
+        ),
+    ];
     return Scaffold(
       backgroundColor: widget.embedded ? Colors.transparent : null,
       appBar: widget.embedded
@@ -173,34 +247,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 MediaQuery.paddingOf(context).bottom + 16,
               ),
               children: [
-                IosCard(
-                  child: Column(
+                if (MediaQuery.sizeOf(context).width >= 1024)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ListTile(
-                        leading: const Icon(Icons.person_outline),
-                        title: Text(user.name.isEmpty ? user.email : user.name),
-                        subtitle: Text(user.email),
-                        trailing: IconButton(
-                          tooltip: tr(context, 'Change username'),
-                          icon: const Icon(Icons.edit_outlined),
-                          onPressed: () => showDialog<void>(
-                            context: context,
-                            builder: (_) => _EditName(user.name),
-                          ),
-                        ),
-                      ),
-                      ListTile(
-                        leading: const Icon(Icons.badge_outlined),
-                        title: const Tr('Account role'),
-                        subtitle: Tr(switch (user.role) {
-                          UserRole.public => 'Public',
-                          UserRole.healthOfficer => 'Health officer',
-                          UserRole.admin => 'Administrator',
-                        }),
-                      ),
+                      Expanded(child: Column(children: account)),
+                      const SizedBox(width: 20),
+                      Expanded(child: Column(children: settings)),
                     ],
-                  ),
-                ),
+                  )
+                else ...[
+                  ...account,
+                  ...settings,
+                ],
                 IosCard(
                   onPressed: () => Navigator.of(context).push(
                     iosRoute(
@@ -216,46 +275,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     trailing: Icon(Icons.chevron_right),
                   ),
                 ),
-                IosCard(
-                  child: Column(
-                    children: [
-                      IosPicker<ThemeMode>(
-                        icon: Icons.palette_outlined,
-                        title: tr(context, 'Theme'),
-                        value: preferences.themeMode,
-                        options: {
-                          ThemeMode.light: tr(context, 'Light'),
-                          ThemeMode.dark: tr(context, 'Dark'),
-                          ThemeMode.system: tr(context, 'System'),
-                        },
-                        onSelected: preferences.setTheme,
-                      ),
-                      IosPicker<String>(
-                        icon: Icons.language,
-                        title: tr(context, 'Language'),
-                        value: preferences.locale.languageCode,
-                        options: AppPreferences.languages,
-                        onSelected: preferences.setLanguage,
-                      ),
-                    ],
-                  ),
-                ),
-                if (LocalNotificationService.supportsDeviceAlerts)
-                  IosCard(
-                    child: ListTile(
-                      leading: const Icon(Icons.notifications_outlined),
-                      title: const Tr('Report review alerts'),
-                      subtitle: const Tr(
-                        'Get device alerts for approvals and rejections. Results are always available in My reports.',
-                      ),
-                      trailing: CupertinoSwitch(
-                        value: _reviewAlerts ?? false,
-                        onChanged: _reviewAlerts == null || _saving
-                            ? null
-                            : (value) => _setReviewAlerts(user.id, value),
-                      ),
-                    ),
-                  ),
                 IosCard(
                   onPressed: _signOut,
                   child: ListTile(

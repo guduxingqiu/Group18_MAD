@@ -27,14 +27,25 @@ class ProximityViewModel extends ChangeNotifier {
   DateTime? lastChecked;
 
   Future<void> startMonitoring(List<OutbreakReport> Function() getCases) async {
+    if (_getCases != null) {
+      _getCases = getCases;
+      await check();
+      return;
+    }
     _getCases = getCases;
     await LocalNotificationService.init();
+    if (_getCases == null) return;
     await check();
+    if (_getCases == null) return;
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 30), (_) => check());
   }
 
   void stopMonitoring() {
+    _getCases = null;
+    _insideKeys = {};
+    hasChecked = false;
+    errorMessage = null;
     _timer?.cancel();
     _timer = null;
   }
@@ -61,6 +72,7 @@ class ProximityViewModel extends ChangeNotifier {
       }
 
       final pos = await Geolocator.getCurrentPosition();
+      if (_getCases == null) return;
 
       // Group verified cases by area, so we never use exact positions.
       final groups = <String, List<OutbreakReport>>{};
@@ -96,6 +108,7 @@ class ProximityViewModel extends ChangeNotifier {
         );
       }
 
+      if (_getCases == null) return;
       _insideKeys = inside;
       isInRedZone = inside.isNotEmpty;
       nearbyCaseCount = caseCount;
@@ -110,13 +123,13 @@ class ProximityViewModel extends ChangeNotifier {
       errorMessage = 'Could not get your location. Try again.';
     } finally {
       isChecking = false;
-      notifyListeners();
+      if (_getCases != null) notifyListeners();
     }
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    stopMonitoring();
     super.dispose();
   }
 }

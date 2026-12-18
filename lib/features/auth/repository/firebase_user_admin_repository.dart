@@ -48,24 +48,39 @@ class FirebaseUserAdminRepository implements UserAdminRepository {
     required String adminId,
     required UserModel target,
     required UserRole newRole,
+    required String reason,
   }) async {
+    if (reason.trim().isEmpty) throw const AuthException('Reason (required)');
     if (target.id == adminId) {
       throw const AuthException('You cannot change your own role');
     }
     try {
-      final batch = _db.batch();
-      batch.update(_db.collection('users').doc(target.id), {
-        'role': newRole.name,
-      });
-      batch.set(_db.collection('audit_logs').doc(), {
-        'reportId':
-            target.id, // for role changes this holds the target user's ID
-        'action': 'role_changed',
-        'performedBy': adminId,
-        'reason': '${target.email}: ${target.role.name} -> ${newRole.name}',
-        'timestamp': FieldValue.serverTimestamp(),
-      });
-      await batch.commit().timeout(const Duration(seconds: 12));
+      final admin = await _db
+          .collection('users')
+          .doc(adminId)
+          .get()
+          .timeout(const Duration(seconds: 12));
+      final ref = _db.collection('users').doc(target.id);
+      final log = _db.collection('audit_logs').doc();
+      await _db.runTransaction<void>((batch) async {
+        final current = (await batch.get(ref)).data();
+        if (current == null || current['role'] != target.role.name) {
+          throw const AuthException('Role changed. Refresh and try again.');
+        }
+        batch.update(ref, {'role': newRole.name});
+        batch.set(log, {
+          'reportId':
+              target.id, // for role changes this holds the target user's ID
+          'action': 'role_changed',
+          'performedBy': adminId,
+          'actorName': ?admin.data()?['name'],
+          'reason': reason.trim(),
+          'fromRole': target.role.name,
+          'toRole': newRole.name,
+          'targetName': current['name'] ?? target.name,
+          'timestamp': FieldValue.serverTimestamp(),
+        });
+      }, timeout: const Duration(seconds: 12));
     } on TimeoutException {
       throw const AuthException(
         'No connection. Please try again when you are online.',
