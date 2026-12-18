@@ -335,8 +335,10 @@ class _OutbreakMapScreenState extends State<OutbreakMapScreen> {
                 right: 12,
                 top: 12,
                 child: Material(
-                  elevation: 2,
-                  borderRadius: BorderRadius.circular(12),
+                  elevation: 3,
+                  color: colors.surface.withValues(alpha: .95),
+                  shadowColor: Colors.black38,
+                  borderRadius: BorderRadius.circular(22),
                   child: Column(
                     children: [
                       for (final delta in [1, -1])
@@ -370,7 +372,8 @@ class _OutbreakMapScreenState extends State<OutbreakMapScreen> {
                   child: IgnorePointer(
                     child: Material(
                       elevation: 2,
-                      borderRadius: BorderRadius.circular(10),
+                      color: colors.surface.withValues(alpha: .95),
+                      borderRadius: BorderRadius.circular(18),
                       child: const Padding(
                         padding: EdgeInsets.symmetric(
                           horizontal: 10,

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../report_submission/viewmodel/report_viewmodel.dart';
 import '../../report_submission/models/outbreak_report.dart';
@@ -51,6 +50,7 @@ class _RedZoneBannerState extends State<RedZoneBanner> {
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<ProximityViewModel>();
+    final colors = Theme.of(context).colorScheme;
     final (ready, caseError) = context.select<ReportViewModel, (bool, String?)>(
       (r) => (r.hasLoadedCases, r.caseError),
     );
@@ -81,7 +81,9 @@ class _RedZoneBannerState extends State<RedZoneBanner> {
       title = 'Checking your area...';
       subtitle = tr(context, 'Looking for verified outbreaks near you');
     } else if (vm.isInRedZone) {
-      color = AppColors.danger;
+      color = colors.brightness == Brightness.dark
+          ? const Color(0xFFFF9791)
+          : const Color(0xFFAD2025);
       icon = Icons.warning_amber_rounded;
       title = 'Red Zone: you are near an outbreak';
       subtitle = tr(
@@ -90,7 +92,9 @@ class _RedZoneBannerState extends State<RedZoneBanner> {
         {'count': vm.nearbyCaseCount},
       );
     } else {
-      color = AppColors.safe;
+      color = colors.brightness == Brightness.dark
+          ? const Color(0xFF76DBA0)
+          : const Color(0xFF14693D);
       icon = Icons.check_circle_outline;
       title = 'No verified outbreak within 1 km';
       subtitle = vm.nearestMeters == null
@@ -101,16 +105,12 @@ class _RedZoneBannerState extends State<RedZoneBanner> {
     }
 
     return Card(
-      color: color.withValues(alpha: 0.12),
-      shape: RoundedRectangleBorder(
-        side: BorderSide(color: color),
-        borderRadius: BorderRadius.circular(12),
-      ),
+      color: Color.alphaBlend(color.withValues(alpha: 0.08), colors.surface),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Row(
           children: [
-            Icon(icon, color: color, size: 36),
+            Icon(icon, color: color, size: 28),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -120,6 +120,7 @@ class _RedZoneBannerState extends State<RedZoneBanner> {
                     tr(context, title),
                     style: TextStyle(fontWeight: FontWeight.bold, color: color),
                   ),
+                  const SizedBox(height: 4),
                   Text(subtitle),
                 ],
               ),

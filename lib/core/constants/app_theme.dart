@@ -85,7 +85,16 @@ ThemeData appTheme(Brightness brightness) {
     brightness: brightness,
     useMaterial3: true,
   );
-  final colors = base.colorScheme;
+  final colors = base.colorScheme.copyWith(
+    primary: dark ? const Color(0xFF78BAFF) : const Color(0xFF0062CC),
+    onPrimary: dark ? const Color(0xFF002950) : Colors.white,
+    primaryContainer: dark ? const Color(0xFF17395C) : const Color(0xFFDCEBFF),
+    onPrimaryContainer: dark
+        ? const Color(0xFFB8DBFF)
+        : const Color(0xFF004995),
+    tertiary: dark ? const Color(0xFF64D8CA) : const Color(0xFF006F68),
+    surface: IosSurface._panel(brightness),
+  );
   final canvas = IosSurface._canvas(brightness);
   final panel = IosSurface._panel(brightness);
   final line = IosSurface._line(brightness);
@@ -97,6 +106,7 @@ ThemeData appTheme(Brightness brightness) {
   final type = base.textTheme;
 
   return base.copyWith(
+    colorScheme: colors,
     scaffoldBackgroundColor: canvas,
     splashFactory: NoSplash.splashFactory,
     splashColor: Colors.transparent,
@@ -111,7 +121,12 @@ ThemeData appTheme(Brightness brightness) {
         letterSpacing: -0.35,
       ),
       titleMedium: type.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-      bodyMedium: type.bodyMedium?.copyWith(height: 1.35),
+      bodyMedium: type.bodyMedium?.copyWith(
+        fontSize: 15,
+        height: 1.4,
+        letterSpacing: 0,
+      ),
+      bodyLarge: type.bodyLarge?.copyWith(height: 1.35, letterSpacing: 0),
     ),
     appBarTheme: AppBarTheme(
       backgroundColor: canvas,

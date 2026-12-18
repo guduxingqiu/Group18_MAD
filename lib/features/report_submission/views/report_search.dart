@@ -167,6 +167,8 @@ class _ReportSearchState extends State<ReportSearch> {
           textInputAction: TextInputAction.search,
           decoration: InputDecoration(
             labelText: tr(context, widget.hint),
+            fillColor: Theme.of(context).colorScheme.onSurface
+                .withValues(alpha: .055),
             prefixIcon: const Icon(Icons.search),
             suffixIcon:
                 _controller.text.isEmpty &&

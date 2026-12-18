@@ -111,7 +111,12 @@ class _MainShellState extends State<MainShell> {
           children: [
             const WthBrand(),
             const SizedBox(width: 12),
-            Expanded(child: Tr(titles[_tab])),
+            Expanded(
+              child: Tr(
+                titles[_tab],
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
           ],
         ),
       ),
@@ -169,7 +174,7 @@ class _MainShellState extends State<MainShell> {
       bottomNavigationBar: SafeArea(
         minimum: const EdgeInsets.fromLTRB(12, 0, 12, 8),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(36),
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
             child: DecoratedBox(
@@ -179,10 +184,10 @@ class _MainShellState extends State<MainShell> {
                   end: Alignment.bottomRight,
                   colors: [
                     colors.surface.withValues(alpha: 0.88),
-                    colors.primaryContainer.withValues(alpha: 0.57),
+                    colors.surface.withValues(alpha: 0.78),
                   ],
                 ),
-                borderRadius: BorderRadius.circular(24),
+                borderRadius: BorderRadius.circular(36),
                 border: Border.all(
                   color: colors.outlineVariant.withValues(alpha: 0.65),
                 ),
@@ -191,7 +196,8 @@ class _MainShellState extends State<MainShell> {
                 alignment: Alignment.topCenter,
                 children: [
                   Positioned.fill(
-                    top: 10,
+                    top: 5,
+                    bottom: 5,
                     child: IgnorePointer(
                       child: AnimatedAlign(
                         duration: duration,
@@ -202,13 +208,11 @@ class _MainShellState extends State<MainShell> {
                         ),
                         child: FractionallySizedBox(
                           widthFactor: 0.25,
-                          child: Center(
-                            heightFactor: 1,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 5),
                             child: Container(
-                              height: 34,
-                              width: 60,
                               decoration: BoxDecoration(
-                                color: colors.primaryContainer,
+                                color: colors.primary.withValues(alpha: .14),
                                 borderRadius: BorderRadius.circular(100),
                               ),
                             ),
@@ -237,7 +241,12 @@ class _MainShellState extends State<MainShell> {
                     destinations: [
                       for (var index = 0; index < _titles.length; index++)
                         NavigationDestination(
-                          icon: Icon(icons[index]),
+                          icon: Icon(
+                            icons[index],
+                            color: index == _tab
+                                ? colors.primary
+                                : colors.onSurfaceVariant,
+                          ),
                           label: tr(context, titles[index]),
                         ),
                     ],
@@ -262,7 +271,8 @@ class _Overview extends StatelessWidget {
     final user = context.watch<AuthViewModel>().currentUser;
     final reports = context.watch<ReportViewModel>();
     final colors = Theme.of(context).colorScheme;
-    final diseaseCounts = reports.approvedByDisease;
+    final diseaseCounts = reports.approvedByDisease.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -285,7 +295,10 @@ class _Overview extends StatelessWidget {
             style: Theme.of(context).textTheme.headlineSmall,
           ),
           const SizedBox(height: 16),
-          if (user?.role == UserRole.public) const RedZoneBanner(),
+          if (user?.role == UserRole.public) ...[
+            const RedZoneBanner(),
+            const SizedBox(height: 12),
+          ],
           Row(
             children: [
               _StatCard(
@@ -304,19 +317,47 @@ class _Overview extends StatelessWidget {
           const SizedBox(height: 24),
           Tr(
             'Verified cases by disease',
-            style: Theme.of(context).textTheme.titleMedium,
+            style: Theme.of(context).textTheme.titleLarge,
           ),
+          const SizedBox(height: 10),
           if (diseaseCounts.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 12),
               child: Tr('No verified cases yet'),
             ),
-          for (final entry in diseaseCounts.entries)
+          for (final entry in diseaseCounts)
             IosCard(
               onPressed: () => onDisease(entry.key),
               child: ListTile(
                 title: Tr(entry.key),
-                trailing: Text('${entry.value}'),
+                subtitle: Padding(
+                  padding: const EdgeInsets.only(top: 9),
+                  child: LinearProgressIndicator(
+                    color: diseaseInk(context, entry.key),
+                    value: entry.value / reports.approvedReports.length,
+                    minHeight: 6,
+                    borderRadius: BorderRadius.circular(6),
+                    backgroundColor: diseaseInk(
+                      context,
+                      entry.key,
+                    ).withValues(alpha: .13),
+                  ),
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '${entry.value}',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(
+                      Icons.chevron_right,
+                      color: colors.onSurfaceVariant,
+                      size: 20,
+                    ),
+                  ],
+                ),
               ),
             ),
         ],
@@ -367,7 +408,7 @@ class _ReportTools extends StatelessWidget {
                   horizontal: 18,
                   vertical: role == UserRole.public ? 4 : 22,
                 ),
-                leading: CircleAvatar(child: Icon(icon)),
+                leading: HealthSymbol(icon),
                 title: Tr(title),
                 trailing: const Icon(Icons.chevron_right),
               ),
@@ -396,10 +437,18 @@ class _StatCard extends StatelessWidget {
         padding: const EdgeInsets.all(14),
         child: Column(
           children: [
+            Icon(
+              label == 'Verified cases'
+                  ? Icons.verified_outlined
+                  : Icons.schedule_rounded,
+              color: color,
+              size: 22,
+            ),
+            const SizedBox(height: 6),
             Text(
               '$value',
               style: Theme.of(context).textTheme.headlineMedium
-                  ?.copyWith(color: color),
+                  ?.copyWith(color: color, fontWeight: FontWeight.w700),
             ),
             Tr(label, textAlign: TextAlign.center),
           ],

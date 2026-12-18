@@ -81,6 +81,20 @@ class MockAuthRepository implements AuthRepository {
   Future<void> resendVerificationEmail() async {}
 
   @override
+  Future<void> changePassword(
+    UserModel account,
+    String oldPassword,
+    String newPassword,
+  ) async {
+    final entry = _accounts[account.email];
+    if (entry == null ||
+        entry.user.id != account.id ||
+        entry.password != oldPassword)
+      throw const AuthException('Old password is incorrect.');
+    _accounts[account.email] = _Account(entry.user, newPassword);
+  }
+
+  @override
   Future<void> sendPasswordReset(String email) async {}
 
   @override

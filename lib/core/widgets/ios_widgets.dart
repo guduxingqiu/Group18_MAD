@@ -4,6 +4,40 @@ import 'package:flutter/services.dart';
 
 import '../constants/app_theme.dart';
 
+/// A tinted symbol for grouped settings and actions.
+class HealthSymbol extends StatelessWidget {
+  const HealthSymbol(this.icon, {super.key, this.color});
+  final IconData icon;
+  final Color? color;
+  @override
+  Widget build(BuildContext context) {
+    final ink = color ?? Theme.of(context).colorScheme.primary;
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        color: ink.withValues(alpha: .13),
+        borderRadius: BorderRadius.circular(11),
+      ),
+      child: Icon(icon, color: ink, size: 21),
+    );
+  }
+}
+
+/// Stable category colours shared by the compact and desktop charts.
+Color diseaseInk(BuildContext context, String name) {
+  final scheme = Theme.of(context).colorScheme;
+  final dark = scheme.brightness == Brightness.dark;
+  return switch (name) {
+    'Dengue Fever' => scheme.primary,
+    'Tuberculosis (TB)' => scheme.tertiary,
+    'Leptospirosis' => dark ? const Color(0xffc4a6ff) : const Color(0xff7953c6),
+    'Influenza & Pneumonia' =>
+      dark ? const Color(0xffffbc73) : const Color(0xffac5a08),
+    _ => scheme.secondary,
+  };
+}
+
 class IosPressable extends StatefulWidget {
   const IosPressable({
     super.key,
@@ -283,7 +317,7 @@ class IosPicker<T> extends StatelessWidget {
   Widget build(BuildContext context) => IosPressable(
     onPressed: () => _open(context),
     child: ListTile(
-      leading: icon == null ? null : Icon(icon),
+      leading: icon == null ? null : HealthSymbol(icon!),
       title: Text(title),
       subtitle: Text(options[value] ?? ''),
       trailing: const Icon(Icons.unfold_more),

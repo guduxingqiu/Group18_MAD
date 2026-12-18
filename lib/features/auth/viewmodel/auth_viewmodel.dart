@@ -19,6 +19,8 @@ class AuthViewModel extends ChangeNotifier {
   bool get isLoggedIn => _currentUser != null;
 
   Future<bool> login(String email, String password) async {
+    // A failed attempt must never report success from a previous session.
+    _currentUser = null;
     _isLoading = true;
     verificationPending = false;
     _errorMessage = null;
@@ -106,6 +108,26 @@ class AuthViewModel extends ChangeNotifier {
       role: user.role,
     );
     notifyListeners();
+  }
+
+  static String? passwordError(String password) {
+    final valid =
+        password.length >= 8 &&
+        RegExp(r'[A-Z]').hasMatch(password) &&
+        RegExp(r'[0-9]').hasMatch(password) &&
+        RegExp(r'[^A-Za-z0-9\s]').hasMatch(password);
+    return valid
+        ? null
+        : 'Use 8 or more characters, an uppercase letter, a number, and a symbol.';
+  }
+
+  Future<void> changePassword(String oldPassword, String newPassword) async {
+    final user = _currentUser;
+    if (user == null)
+      throw const AuthException('Sign in again to change your password.');
+    final error = passwordError(newPassword);
+    if (error != null) throw AuthException(error);
+    await _repo.changePassword(user, oldPassword, newPassword);
   }
 
   Future<void> sendPasswordReset(String email) =>

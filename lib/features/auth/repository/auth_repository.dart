@@ -20,6 +20,11 @@ abstract class AuthRepository {
   Future<UserModel?> restoreSession();
   Future<UserModel> confirmEmailVerification();
   Future<void> resendVerificationEmail();
+  Future<void> changePassword(
+    UserModel user,
+    String oldPassword,
+    String newPassword,
+  );
   Future<void> sendPasswordReset(String email);
   Future<void> updateDisplayName(UserModel user, String name);
   Future<void> logout();

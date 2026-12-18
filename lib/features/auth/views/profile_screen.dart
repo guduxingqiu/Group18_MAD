@@ -16,7 +16,7 @@ import '../../notifications/viewmodel/local_notification_service.dart';
 import '../models/user_model.dart';
 import '../repository/auth_repository.dart';
 import '../viewmodel/auth_viewmodel.dart';
-import 'password_reset_screen.dart';
+import 'change_password_screen.dart';
 
 class _EditName extends StatefulWidget {
   const _EditName(this.name);
@@ -164,7 +164,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           child: Column(
             children: [
               ListTile(
-                leading: const Icon(Icons.person_outline),
+                leading: const HealthSymbol(Icons.person_outline),
                 title: Text(user.name.isEmpty ? user.email : user.name),
                 subtitle: Text(user.email),
                 trailing: IconButton(
@@ -176,8 +176,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 ),
               ),
+              const Divider(height: 1, indent: 70),
               ListTile(
-                leading: const Icon(Icons.badge_outlined),
+                leading: HealthSymbol(
+                  Icons.badge_outlined,
+                  color: Theme.of(context).colorScheme.tertiary,
+                ),
                 title: const Tr('Account role'),
                 subtitle: Tr(switch (user.role) {
                   UserRole.public => 'Public',
@@ -205,6 +209,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               },
               onSelected: preferences.setTheme,
             ),
+            const Divider(height: 1, indent: 70),
             IosPicker<String>(
               icon: Icons.language,
               title: tr(context, 'Language'),
@@ -218,7 +223,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (user != null && LocalNotificationService.supportsDeviceAlerts)
         IosCard(
           child: ListTile(
-            leading: const Icon(Icons.notifications_outlined),
+            leading: const HealthSymbol(Icons.notifications_outlined),
             title: const Tr('Report review alerts'),
             subtitle: const Tr(
               'Get device alerts for approvals and rejections. Results are always available in My reports.',
@@ -261,17 +266,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ...settings,
                 ],
                 IosCard(
-                  onPressed: () => Navigator.of(context).push(
-                    iosRoute(
-                      PasswordResetScreen(
-                        initialEmail: user.email,
-                        fromTint: AmbientTint.profile,
-                      ),
-                    ),
-                  ),
+                  onPressed: () =>
+                      Navigator.of(context)
+                          .push(iosRoute(const ChangePasswordScreen())),
                   child: const ListTile(
                     leading: Icon(Icons.lock_reset),
-                    title: Tr('Reset password'),
+                    title: Tr('Change password'),
                     trailing: Icon(Icons.chevron_right),
                   ),
                 ),

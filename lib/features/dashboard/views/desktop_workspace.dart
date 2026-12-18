@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_strings.dart';
 import '../../../core/constants/app_theme.dart';
+import '../../../core/widgets/ios_widgets.dart';
 import '../../auth/models/user_model.dart';
 import '../../auth/viewmodel/auth_viewmodel.dart';
 import '../../auth/views/manage_users_screen.dart';
@@ -67,233 +68,262 @@ class _DesktopWorkspaceState extends State<DesktopWorkspace> {
         : 'Administrator';
     return Scaffold(
       body: SafeArea(
-        child: Row(
-          children: [
-            SizedBox(
-              width: compact ? 76 : 252,
-              child: Material(
-                color: const Color(0xff102541),
-                child: Column(
-                  children: [
-                    SizedBox(
-                      height: 96,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          if (!compact) ...[
-                            const SizedBox(width: 12),
-                            const Icon(
-                              Icons.health_and_safety,
-                              color: Color(0xff80ceff),
-                            ),
-                            const SizedBox(width: 6),
-                            const Expanded(
-                              child: Text(
-                                'What The Health',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 18,
+        child: AnimatedAmbientBackground(
+          tint: _tab == 0
+              ? AmbientTint.dashboard
+              : _tab == 1
+              ? AmbientTint.map
+              : _tab == nav.length - 1
+              ? AmbientTint.profile
+              : AmbientTint.reports,
+          child: Row(
+            children: [
+              SizedBox(
+                width: compact ? 76 : 252,
+                child: Material(
+                  color: colors.surface.withValues(alpha: .69),
+                  child: Column(
+                    children: [
+                      SizedBox(
+                        height: 96,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            if (!compact) ...[
+                              const SizedBox(width: 12),
+                              Icon(
+                                Icons.health_and_safety,
+                                color: colors.primary,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  'What The Health',
+                                  style: TextStyle(
+                                    color: colors.onSurface,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 18,
+                                  ),
+                                ),
+                              ),
+                            ],
+                            MouseRegion(
+                              onEnter: (_) => setState(() => hover = true),
+                              onExit: (_) => setState(() => hover = false),
+                              child: IconButton(
+                                tooltip: tr(
+                                  context,
+                                  compact ? 'Show sidebar' : 'Hide sidebar',
+                                ),
+                                onPressed: () => setState(() {
+                                  compact = !compact;
+                                  hover = false;
+                                }),
+                                icon: Icon(
+                                  compact
+                                      ? (hover
+                                            ? Icons.keyboard_double_arrow_right
+                                            : Icons.health_and_safety)
+                                      : Icons.keyboard_double_arrow_left,
+                                  color: colors.onSurface,
                                 ),
                               ),
                             ),
                           ],
-                          MouseRegion(
-                            onEnter: (_) => setState(() => hover = true),
-                            onExit: (_) => setState(() => hover = false),
-                            child: IconButton(
-                              tooltip: tr(
-                                context,
-                                compact ? 'Show sidebar' : 'Hide sidebar',
+                        ),
+                      ),
+                      Expanded(
+                        child: ListView(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          children: [
+                            for (final (i, item)
+                                in nav.take(nav.length - 1).indexed)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: Material(
+                                  borderRadius: BorderRadius.circular(12),
+                                  color: _tab == i
+                                      ? colors.primaryContainer
+                                      : Colors.transparent,
+                                  child: compact
+                                      ? IconButton(
+                                          tooltip: tr(context, item.$2),
+                                          onPressed: () => _select(i),
+                                          icon: Icon(
+                                            item.$1,
+                                            color: colors.onSurface,
+                                          ),
+                                        )
+                                      : ListTile(
+                                          selected: _tab == i,
+                                          selectedColor:
+                                              colors.onPrimaryContainer,
+                                          leading: Icon(
+                                            item.$1,
+                                            color: colors.onSurface,
+                                          ),
+                                          title: Tr(
+                                            item.$2,
+                                            style: TextStyle(
+                                              fontWeight: _tab == i
+                                                  ? FontWeight.w600
+                                                  : FontWeight.w400,
+                                              color: _tab == i
+                                                  ? colors.onPrimaryContainer
+                                                  : colors.onSurface,
+                                            ),
+                                          ),
+                                          onTap: () => _select(i),
+                                        ),
+                                ),
                               ),
-                              onPressed: () => setState(() {
-                                compact = !compact;
-                                hover = false;
-                              }),
-                              icon: Icon(
-                                compact
-                                    ? (hover
-                                          ? Icons.keyboard_double_arrow_right
-                                          : Icons.health_and_safety)
-                                    : Icons.keyboard_double_arrow_left,
-                                color: Colors.white,
+                          ],
+                        ),
+                      ),
+                      Divider(
+                        color: colors.outlineVariant,
+                        indent: 16,
+                        endIndent: 16,
+                      ),
+                      if (compact)
+                        IconButton(
+                          tooltip: tr(context, 'Profile'),
+                          onPressed: () => _select(nav.length - 1),
+                          icon: Icon(
+                            Icons.person_outline,
+                            color: colors.onSurface,
+                          ),
+                        )
+                      else
+                        ListTile(
+                          onTap: () => _select(nav.length - 1),
+                          leading: const CircleAvatar(
+                            child: Icon(Icons.person_outline),
+                          ),
+                          title: Text(
+                            user.name,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: colors.onSurface),
+                          ),
+                          subtitle: Tr(
+                            role,
+                            style: TextStyle(color: colors.onSurfaceVariant),
+                          ),
+                        ),
+                      const SizedBox(height: 16),
+                    ],
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  children: [
+                    Container(
+                      decoration: BoxDecoration(
+                        color: colors.surface.withValues(alpha: .62),
+                        border: Border(
+                          bottom: BorderSide(
+                            color: colors.outlineVariant.withValues(alpha: .4),
+                            width: .5,
+                          ),
+                        ),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 30,
+                        vertical: 18,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Tr(
+                              nav[_tab].$2,
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
+                          if (_tab != nav.length - 1 &&
+                              !(widget.role == UserRole.admin && _tab == 2))
+                            IconButton(
+                              tooltip: MaterialLocalizations.of(context)
+                                  .refreshIndicatorSemanticLabel,
+                              onPressed: () async {
+                                await vm.syncPending();
+                                await vm.loadAll();
+                              },
+                              icon: const Icon(Icons.refresh),
+                            ),
+                          const SizedBox(width: 14),
+                          if (member)
+                            FilledButton.icon(
+                              onPressed: () =>
+                                  Navigator.of(context)
+                                      .push(iosRoute(const ReportFormScreen())),
+                              icon: const Icon(Icons.add),
+                              label: const Tr('Report symptoms'),
+                            )
+                          else if (_tab == 0)
+                            FilledButton.icon(
+                              onPressed: () => _select(2),
+                              icon: Icon(nav[2].$1),
+                              label: Tr(nav[2].$2),
+                            ),
                         ],
                       ),
                     ),
                     Expanded(
-                      child: ListView(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        children: [
-                          for (final (i, item)
-                              in nav.take(nav.length - 1).indexed)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 6),
-                              child: Material(
-                                borderRadius: BorderRadius.circular(12),
-                                color: _tab == i
-                                    ? const Color(0xff225589)
-                                    : Colors.transparent,
-                                child: compact
-                                    ? IconButton(
-                                        tooltip: tr(context, item.$2),
-                                        onPressed: () => _select(i),
-                                        icon: Icon(
-                                          item.$1,
-                                          color: Colors.white,
-                                        ),
-                                      )
-                                    : ListTile(
-                                        leading: Icon(
-                                          item.$1,
-                                          color: Colors.white,
-                                        ),
-                                        title: Tr(
-                                          item.$2,
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                          ),
-                                        ),
-                                        onTap: () => _select(i),
-                                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Offstage(
+                              offstage: _tab != 0,
+                              child: ExcludeFocus(
+                                excluding: _tab != 0,
+                                child: _Dashboard(
+                                  select: _select,
+                                  role: widget.role,
+                                ),
                               ),
                             ),
-                        ],
+                            if (_tab == 1)
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(18),
+                                child: OutbreakMapScreen(
+                                  key: ValueKey(_disease),
+                                  embedded: true,
+                                  initialDisease: _disease,
+                                ),
+                              ),
+                            if (_tab == 2)
+                              Card(
+                                clipBehavior: Clip.antiAlias,
+                                child: member
+                                    ? const ReportHistoryScreen(embedded: true)
+                                    : officer
+                                    ? const ReviewReportsScreen(embedded: true)
+                                    : const ManageUsersScreen(embedded: true),
+                              ),
+                            if (!member && _tab == 3)
+                              Card(
+                                clipBehavior: Clip.antiAlias,
+                                child: AuditLogScreen(
+                                  embedded: true,
+                                  reportsOnly: officer,
+                                ),
+                              ),
+                            if (_tab == nav.length - 1)
+                              const ProfileScreen(embedded: true),
+                          ],
+                        ),
                       ),
                     ),
-                    const Divider(color: Colors.white24),
-                    if (compact)
-                      IconButton(
-                        tooltip: tr(context, 'Profile'),
-                        onPressed: () => _select(nav.length - 1),
-                        icon: const Icon(
-                          Icons.person_outline,
-                          color: Colors.white,
-                        ),
-                      )
-                    else
-                      ListTile(
-                        onTap: () => _select(nav.length - 1),
-                        leading: const CircleAvatar(
-                          child: Icon(Icons.person_outline),
-                        ),
-                        title: Text(
-                          user.name,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Colors.white),
-                        ),
-                        subtitle: Tr(
-                          role,
-                          style: const TextStyle(color: Colors.white70),
-                        ),
-                      ),
-                    const SizedBox(height: 16),
                   ],
                 ),
               ),
-            ),
-            Expanded(
-              child: Column(
-                children: [
-                  Container(
-                    color: colors.surface,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 30,
-                      vertical: 18,
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Tr(
-                            nav[_tab].$2,
-                            style: theme.textTheme.headlineSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        if (_tab != nav.length - 1 &&
-                            !(widget.role == UserRole.admin && _tab == 2))
-                          IconButton(
-                            tooltip: MaterialLocalizations.of(context)
-                                .refreshIndicatorSemanticLabel,
-                            onPressed: () async {
-                              await vm.syncPending();
-                              await vm.loadAll();
-                            },
-                            icon: const Icon(Icons.refresh),
-                          ),
-                        const SizedBox(width: 14),
-                        if (member)
-                          FilledButton.icon(
-                            onPressed: () =>
-                                Navigator.of(context)
-                                    .push(iosRoute(const ReportFormScreen())),
-                            icon: const Icon(Icons.add),
-                            label: const Tr('Report symptoms'),
-                          )
-                        else if (_tab == 0)
-                          FilledButton.icon(
-                            onPressed: () => _select(2),
-                            icon: Icon(nav[2].$1),
-                            label: Tr(nav[2].$2),
-                          ),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          Offstage(
-                            offstage: _tab != 0,
-                            child: ExcludeFocus(
-                              excluding: _tab != 0,
-                              child: _Dashboard(
-                                select: _select,
-                                role: widget.role,
-                              ),
-                            ),
-                          ),
-                          if (_tab == 1)
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(18),
-                              child: OutbreakMapScreen(
-                                key: ValueKey(_disease),
-                                embedded: true,
-                                initialDisease: _disease,
-                              ),
-                            ),
-                          if (_tab == 2)
-                            Card(
-                              clipBehavior: Clip.antiAlias,
-                              child: member
-                                  ? const ReportHistoryScreen(embedded: true)
-                                  : officer
-                                  ? const ReviewReportsScreen(embedded: true)
-                                  : const ManageUsersScreen(embedded: true),
-                            ),
-                          if (!member && _tab == 3)
-                            Card(
-                              clipBehavior: Clip.antiAlias,
-                              child: AuditLogScreen(
-                                embedded: true,
-                                reportsOnly: officer,
-                              ),
-                            ),
-                          if (_tab == nav.length - 1)
-                            const ProfileScreen(embedded: true),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -380,10 +410,10 @@ class _Dashboard extends StatelessWidget {
             tr(context, 'Welcome, {name}', {
               'name': context.watch<AuthViewModel>().currentUser?.name ?? '',
             }),
-            style: theme.textTheme.titleLarge,
+            style: theme.textTheme.headlineSmall,
           ),
         ),
-        if (member) const RedZoneBanner(),
+        if (member) ...[const RedZoneBanner(), const SizedBox(height: 12)],
         Row(
           children: [
             metric(
@@ -449,6 +479,11 @@ class _Dashboard extends StatelessWidget {
                             ),
                             const SizedBox(height: 9),
                             LinearProgressIndicator(
+                              color: diseaseInk(context, entry.key),
+                              backgroundColor: diseaseInk(
+                                context,
+                                entry.key,
+                              ).withValues(alpha: .13),
                               value: entry.value / total,
                               minHeight: 8,
                               borderRadius: BorderRadius.circular(8),
@@ -545,7 +580,7 @@ class _ActivityChart extends StatelessWidget {
           children: [
             Text(
               '${tr(context, 'Submitted')} · ${tr(context, 'Last 7 days')}',
-              style: theme.textTheme.titleLarge,
+              style: theme.textTheme.headlineSmall,
             ),
             const SizedBox(height: 12),
             Row(

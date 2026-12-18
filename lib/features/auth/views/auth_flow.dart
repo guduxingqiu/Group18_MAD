@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import '../../../core/constants/app_preferences.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/widgets/account_header.dart';
@@ -14,6 +16,15 @@ import '../../dashboard/views/main_shell.dart';
 import '../viewmodel/auth_viewmodel.dart';
 import '../../report_submission/viewmodel/report_viewmodel.dart';
 import '../repository/auth_repository.dart';
+
+bool _wideWeb(BuildContext context) =>
+    kIsWeb && MediaQuery.sizeOf(context).width >= 1024;
+
+AppBar _authBar(BuildContext context, {Widget? title}) => AppBar(
+  title: title,
+  forceMaterialTransparency: _wideWeb(context),
+  actions: const [_AccountActions()],
+);
 
 class _AccountActions extends StatelessWidget {
   const _AccountActions();
@@ -210,10 +221,12 @@ class _LoginScreenState extends State<LoginScreen> {
     final vm = context.watch<AuthViewModel>();
 
     return Scaffold(
-      appBar: AppBar(actions: const [_AccountActions()]),
+      extendBodyBehindAppBar: _wideWeb(context),
+      appBar: _authBar(context),
       body: AnimatedAmbientBackground(
         tint: AmbientTint.login,
         child: SafeArea(
+          top: !_wideWeb(context),
           child: _AuthLayout(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
@@ -357,14 +370,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final vm = context.watch<AuthViewModel>();
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Tr('Create Account'),
-        actions: const [_AccountActions()],
-      ),
+      extendBodyBehindAppBar: _wideWeb(context),
+      appBar: _authBar(context, title: const Tr('Create Account')),
       body: AnimatedAmbientBackground(
         tint: AmbientTint.register,
         fromTint: AmbientTint.login,
         child: SafeArea(
+          top: !_wideWeb(context),
           child: _AuthLayout(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
@@ -432,17 +444,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         controller: _passwordController,
                         obscureText: true,
                         prefixIcon: Icons.lock_outline,
-                        validator: (v) {
-                          final password = v ?? '';
-                          final valid =
-                              password.length >= 8 &&
-                              RegExp(r'[A-Z]').hasMatch(password) &&
-                              RegExp(r'[0-9]').hasMatch(password) &&
-                              RegExp(r'[^A-Za-z0-9\s]').hasMatch(password);
-                          return valid
-                              ? null
-                              : 'Use 8 or more characters, an uppercase letter, a number, and a symbol.';
-                        },
+                        validator: (v) => AuthViewModel.passwordError(v ?? ''),
                       ),
                       const SizedBox(height: 16),
                       CustomTextField(
@@ -536,14 +538,13 @@ class _PasswordResetScreenState extends State<PasswordResetScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Tr('Reset password'),
-        actions: const [_AccountActions()],
-      ),
+      extendBodyBehindAppBar: _wideWeb(context),
+      appBar: _authBar(context, title: const Tr('Reset password')),
       body: AnimatedAmbientBackground(
         tint: AmbientTint.reset,
         fromTint: widget.fromTint,
         child: SafeArea(
+          top: !_wideWeb(context),
           child: _AuthLayout(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
@@ -620,16 +621,21 @@ class _AuthLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     if (MediaQuery.sizeOf(context).width < 1024) return Center(child: child);
     final theme = Theme.of(context);
+    // Extend the background under the toolbar while keeping both columns clear of its controls.
+    final inset = EdgeInsets.only(top: MediaQuery.paddingOf(context).top);
     return Row(
       children: [
         Expanded(
           flex: 5,
           child: Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xff102541), Color(0xff185276)],
+            padding: inset,
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                radius: 1.1,
+                colors: [
+                  theme.colorScheme.primaryContainer.withValues(alpha: .55),
+                  Colors.transparent,
+                ],
               ),
             ),
             child: Center(
@@ -638,16 +644,12 @@ class _AuthLayout extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(
-                      Icons.health_and_safety,
-                      color: Color(0xff80ceff),
-                      size: 76,
-                    ),
+                    const HealthEmblem(size: 160),
                     const SizedBox(height: 24),
                     Text(
                       'What The Health',
                       style: theme.textTheme.displaySmall?.copyWith(
-                        color: Colors.white,
+                        color: theme.colorScheme.onSurface,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -656,7 +658,7 @@ class _AuthLayout extends StatelessWidget {
                       'Track local outbreaks, report symptoms and follow your review status.',
                       style: theme.textTheme.titleLarge?.copyWith(
                         height: 1.5,
-                        color: const Color(0xffd7ecff),
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ],
@@ -667,9 +669,12 @@ class _AuthLayout extends StatelessWidget {
         ),
         Expanded(
           flex: 6,
-          child: Center(
-            child: Card(
-              child: Padding(padding: const EdgeInsets.all(18), child: child),
+          child: Padding(
+            padding: inset,
+            child: Center(
+              child: Card(
+                child: Padding(padding: const EdgeInsets.all(18), child: child),
+              ),
             ),
           ),
         ),

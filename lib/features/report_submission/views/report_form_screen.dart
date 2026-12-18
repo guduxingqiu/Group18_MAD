@@ -82,9 +82,7 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
           initialValue: vm.selectedDisease,
           decoration: InputDecoration(
             labelText: tr(context, 'Suspected disease'),
-            border: OutlineInputBorder(),
-            filled: true,
-            fillColor: Theme.of(context).colorScheme.surfaceContainerLow,
+            prefixIcon: const Icon(Icons.biotech_outlined),
           ),
           items: inScopeDiseases
               .map((d) => DropdownMenuItem(value: d, child: Tr(d)))
@@ -100,9 +98,6 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
           decoration: InputDecoration(
             labelText: tr(context, 'Describe your symptoms'),
             alignLabelWithHint: true,
-            border: OutlineInputBorder(),
-            filled: true,
-            fillColor: Theme.of(context).colorScheme.surfaceContainerLow,
           ),
           validator: (v) => (v == null || v.trim().length < 10)
               ? 'Please write at least 10 characters'

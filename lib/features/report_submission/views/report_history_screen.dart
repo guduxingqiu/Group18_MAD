@@ -186,14 +186,36 @@ class ReportHistoryScreen extends StatelessWidget {
                   else
                     IosExpandableCard(
                       key: ValueKey(report.id),
-                      leading: Icon(switch (report.status) {
-                        ReportStatus.pending => Icons.schedule,
-                        ReportStatus.approved => Icons.check_circle_outline,
-                        ReportStatus.rejected => Icons.cancel_outlined,
-                      }),
+                      leading: HealthSymbol(
+                        switch (report.status) {
+                          ReportStatus.pending => Icons.schedule,
+                          ReportStatus.approved => Icons.check_circle_outline,
+                          ReportStatus.rejected => Icons.cancel_outlined,
+                        },
+                        color: switch (report.status) {
+                          ReportStatus.pending => Theme.of(
+                            context,
+                          ).colorScheme.primary,
+                          ReportStatus.approved => Theme.of(
+                            context,
+                          ).colorScheme.tertiary,
+                          ReportStatus.rejected => Theme.of(
+                            context,
+                          ).colorScheme.error,
+                        },
+                      ),
                       title: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [Tr(report.disease), Text(report.code)],
+                        children: [
+                          Tr(
+                            report.disease,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          Text(
+                            report.code,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
                       ),
                       subtitle: Text(
                         '${tr(context, switch (report.status) {
